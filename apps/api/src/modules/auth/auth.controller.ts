@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, HttpCode, HttpStatus, UseGuards, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Post, Body, HttpCode, HttpStatus, UseGuards, Req, Res, UnauthorizedException, Query, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
@@ -13,11 +13,111 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { McomSsoService } from './mcom-sso.service';
+import * as crypto from 'crypto';
+
+const SSO_STATE_COOKIE = 'mcomspin_sso_state';
+const SSO_RETURN_TO_COOKIE = 'mcomspin_sso_return_to';
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  private readonly logger = new Logger(AuthController.name);
+
+  constructor(
+    private authService: AuthService,
+    private mcomSsoService: McomSsoService,
+  ) {}
+
+  @Public()
+  @Get('sso/login')
+  ssoLogin(@Query('returnTo') returnTo: string | undefined, @Res() res: Response) {
+    if (!this.mcomSsoService.isConfigured()) {
+      return res.redirect(`${this.mcomSsoService.frontendUrl}/auth?error=not_configured`);
+    }
+
+    const state = crypto.randomBytes(32).toString('hex');
+    const cookieOptions = {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax' as const,
+      maxAge: 10 * 60 * 1000,
+      path: '/api/v1/auth/sso',
+    };
+    res.cookie(SSO_STATE_COOKIE, state, cookieOptions);
+    res.cookie(SSO_RETURN_TO_COOKIE, this.safeReturnTo(returnTo), cookieOptions);
+    return res.redirect(this.mcomSsoService.buildAuthorizeUrl(state));
+  }
+
+  @Public()
+  @Get('sso/callback')
+  async ssoCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') providerError: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    let failureStage = 'state_validation';
+    try {
+      if (!state || state !== req.cookies?.[SSO_STATE_COOKIE]) {
+        throw new Error('invalid_state');
+      }
+      if (providerError) {
+        failureStage = 'provider_authorization';
+        throw new Error(providerError === 'access_denied' ? 'access_denied' : 'oauth_failed');
+      }
+      if (!code) throw new Error('missing_code');
+
+      failureStage = 'chs_authentication';
+      const identity = await this.mcomSsoService.authenticate(code);
+      failureStage = 'local_account';
+      const result = await this.authService.loginWithMcom(identity);
+      failureStage = 'session_setup';
+      this.setTokenCookies(res, result.accessToken, result.refreshToken);
+
+      const returnTo = this.safeReturnTo(req.cookies?.[SSO_RETURN_TO_COOKIE]);
+      this.clearSsoCookies(res);
+      return res.redirect(
+        `${this.mcomSsoService.frontendUrl}/auth/callback?returnTo=${encodeURIComponent(returnTo)}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `CHS sign-in failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      const errorMessage = error instanceof Error ? error.message : '';
+      const knownErrorCodes = [
+        'missing_code',
+        'invalid_state',
+        'invalid_sso_response',
+        'access_denied',
+        'identity_email_required',
+        'token_exchange_failed',
+        'userinfo_request_failed',
+        'entitlement_request_failed',
+        'sso_not_configured',
+        'sso_request_failed',
+      ];
+      const isTokenExchangeHttpError = /^token_exchange_failed_\d{3}$/.test(errorMessage);
+      const errorCode = knownErrorCodes.includes(errorMessage)
+        ? errorMessage
+        : isTokenExchangeHttpError
+          ? errorMessage
+          : failureStage === 'provider_authorization'
+          ? 'provider_authorization_failed'
+          : failureStage === 'chs_authentication'
+            ? 'chs_authentication_failed'
+            : failureStage === 'local_account'
+              ? 'local_account_failed'
+              : failureStage === 'session_setup'
+                ? 'session_setup_failed'
+                : 'oauth_failed';
+      this.clearSsoCookies(res);
+      return res.redirect(
+        `${this.mcomSsoService.frontendUrl}/auth?error=${encodeURIComponent(errorCode)}`,
+      );
+    }
+  }
 
   @Public()
   @Post('register')
@@ -134,5 +234,25 @@ export class AuthController {
       sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
+  }
+
+  private safeReturnTo(value?: string): string {
+    if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+      return '';
+    }
+    try {
+      const url = new URL(value, 'https://mcomspin.invalid');
+      if (url.origin !== 'https://mcomspin.invalid' || url.pathname.startsWith('/auth')) {
+        return '';
+      }
+      return `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+      return '';
+    }
+  }
+
+  private clearSsoCookies(res: Response) {
+    res.clearCookie(SSO_STATE_COOKIE, { path: '/api/v1/auth/sso' });
+    res.clearCookie(SSO_RETURN_TO_COOKIE, { path: '/api/v1/auth/sso' });
   }
 }

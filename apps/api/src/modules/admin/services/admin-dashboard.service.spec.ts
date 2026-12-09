@@ -24,8 +24,6 @@ describe('AdminDashboardService', () => {
     mockPrisma.business.count.mockResolvedValueOnce(10);
     mockPrisma.business.count.mockResolvedValueOnce(8);
     mockPrisma.user.count.mockResolvedValueOnce(500);
-    mockPrisma.campaign.count.mockResolvedValueOnce(25);
-    mockPrisma.campaign.count.mockResolvedValueOnce(5);
     mockPrisma.gameSession.count.mockResolvedValueOnce(1200);
     mockPrisma.customerReward.count.mockResolvedValueOnce(300);
     mockPrisma.rewardRedemption.count.mockResolvedValueOnce(150);
@@ -36,8 +34,6 @@ describe('AdminDashboardService', () => {
       totalBusinesses: 10,
       activeBusinesses: 8,
       totalCustomers: 500,
-      totalCampaigns: 25,
-      activeCampaigns: 5,
       totalPlays: 1200,
       rewardsIssued: 300,
       rewardsRedeemed: 150,
@@ -49,8 +45,6 @@ describe('AdminDashboardService', () => {
     mockPrisma.business.count.mockResolvedValue(0);
     mockPrisma.business.count.mockResolvedValue(0);
     mockPrisma.user.count.mockResolvedValue(0);
-    mockPrisma.campaign.count.mockResolvedValue(0);
-    mockPrisma.campaign.count.mockResolvedValue(0);
     mockPrisma.gameSession.count.mockResolvedValue(0);
     mockPrisma.customerReward.count.mockResolvedValue(0);
     mockPrisma.rewardRedemption.count.mockResolvedValue(0);

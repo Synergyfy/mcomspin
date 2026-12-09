@@ -25,7 +25,7 @@ export class AdminBusinessesService {
         include: {
           owner: { select: { id: true, firstName: true, lastName: true, email: true } },
           verification: true,
-          _count: { select: { campaigns: true, rewards: true } },
+          _count: { select: { rewards: true } },
         },
         skip: (page - 1) * limit,
         take: limit,
@@ -46,7 +46,7 @@ export class AdminBusinessesService {
         membership: true,
         locations: { where: { deletedAt: null } },
         staff: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
-        _count: { select: { campaigns: true, rewards: true, locations: true } },
+        _count: { select: { rewards: true, locations: true } },
       },
     });
     if (!business) throw new NotFoundException('Business not found');

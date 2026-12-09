@@ -11,7 +11,6 @@ export class MallDashboardService {
       activeBoroughs,
       activeHighStreets,
       totalCustomers,
-      activeCampaigns,
       rewardsRedeemed,
       activeQlinks,
     ] = await Promise.all([
@@ -21,7 +20,6 @@ export class MallDashboardService {
       this.prisma.user.count({
         where: { roles: { some: { role: { name: 'Customer' } } }, deletedAt: null },
       }),
-      this.prisma.campaign.count({ where: { status: 'Active' } }),
       this.prisma.rewardRedemption.count(),
       this.prisma.qLink.count({ where: { isActive: true } }),
     ]);
@@ -31,14 +29,14 @@ export class MallDashboardService {
       activeBoroughs,
       activeHighStreets,
       totalCustomers,
-      activeCampaigns,
+      activeCampaigns: 0,
       rewardsRedeemed,
       activeQlinks,
     };
   }
 
   async getActivityFeed(limit = 50) {
-    const [businessActivity, customerActivity, redemptions, campaigns] = await Promise.all([
+    const [businessActivity, customerActivity, redemptions] = await Promise.all([
       this.prisma.businessActivityLog.findMany({
         orderBy: { createdAt: 'desc' },
         take: limit,
@@ -54,14 +52,9 @@ export class MallDashboardService {
         take: limit,
         include: { reward: { select: { name: true } } },
       }),
-      this.prisma.campaign.findMany({
-        orderBy: { updatedAt: 'desc' },
-        take: limit,
-        select: { id: true, name: true, status: true, updatedAt: true },
-      }),
     ]);
 
-    return { businessActivity, customerActivity, redemptions, campaigns };
+    return { businessActivity, customerActivity, redemptions, campaigns: [] };
   }
 
   async getSettings() {

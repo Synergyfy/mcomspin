@@ -26,6 +26,12 @@ export class BusinessRewardsController {
     });
   }
 
+  @Get('stats')
+  @ApiOperation({ summary: 'Get business reward inventory statistics' })
+  getStats(@Req() req: any) {
+    return this.businessRewardsService.getStats(req.businessId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get reward detail' })
   findOne(@Req() req: any, @Param('id') id: string) {

@@ -84,15 +84,14 @@ export class MallOperationsService {
       default: startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     }
 
-    const [campaigns, rewards, customers] = await Promise.all([
-      this.prisma.campaign.findMany({ where: { createdAt: { gte: startDate } } }),
+    const [rewards, customers] = await Promise.all([
       this.prisma.rewardRedemption.findMany({ where: { redeemedAt: { gte: startDate } } }),
       this.prisma.customerActivityLog.count({ where: { createdAt: { gte: startDate } } }),
     ]);
 
     return {
       period: query.period || 'monthly',
-      campaignsCreated: campaigns.length,
+      campaignsCreated: 0,
       rewardsRedeemed: rewards.length,
       activeCustomers: customers,
     };

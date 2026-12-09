@@ -1,22 +1,25 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { getSuperAdminSeedCredentials, provisionSuperAdmin } from './seed-super-admin-user';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Seeding database...');
+  const superAdminCredentials = getSuperAdminSeedCredentials();
+  if (process.argv.includes('--super-admin-only')) {
+    await provisionSuperAdmin(prisma, superAdminCredentials);
+    console.log('SuperAdmin account seeded. Credentials were not printed.');
+    return;
+  }
 
   // ── Clean existing seed data ──
   await prisma.gameSession.deleteMany({ where: { game: { type: 'BallDrop' } } });
   await prisma.gameConfig.deleteMany({ where: { game: { type: 'BallDrop' } } });
-  await prisma.gameCampaign.deleteMany({ where: { game: { type: 'BallDrop' } } });
-  await prisma.campaignReward.deleteMany({ where: { campaign: { isPublic: true } } });
-  await prisma.campaignBusiness.deleteMany({ where: { campaign: { isPublic: true } } });
-  await prisma.campaign.deleteMany({ where: { isPublic: true, status: 'Active' } });
   await prisma.game.deleteMany({ where: { type: 'BallDrop' } });
 
   // ── Roles ──
-  const roleNames = ['SuperAdmin', 'BusinessOwner', 'Customer'] as const;
+  const roleNames = ['BusinessOwner', 'Customer'] as const;
   const roles: Record<string, string> = {};
   for (const name of roleNames) {
     const role = await prisma.role.upsert({
@@ -26,6 +29,8 @@ async function main() {
     });
     roles[name] = role.id;
   }
+
+  await provisionSuperAdmin(prisma, superAdminCredentials);
 
   // ── Business Owner User ──
   const ownerHash = await bcrypt.hash('password123', 10);
@@ -144,72 +149,39 @@ async function main() {
   ];
 
   const now = new Date();
-  const campaignNames = [
-    { name: 'Fashion Fest Rewards', desc: 'Drop the ball and win exclusive fashion deals!', img: 'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=800&q=80' },
-    { name: 'Tech Treasure Drop', desc: 'Play and win amazing tech accessories and gadgets!', img: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80' },
-    { name: 'Dinner & Drops', desc: 'Play for a chance to win free meals and discounts!', img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80' },
-  ];
-
   for (let i = 0; i < createdBusinesses.length; i++) {
     const { business } = createdBusinesses[i];
-    const cn = campaignNames[i];
-
-    const campaign = await prisma.campaign.create({
-      data: {
-        name: cn.name,
-        description: cn.desc,
-        imageUrl: cn.img,
-        type: 'Seasonal',
-        status: 'Active',
-        isPublic: true,
-        startDate: now,
-        endDate: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000),
-      },
-    });
-
-    // Link campaign to business
-    await prisma.campaignBusiness.create({
-      data: { campaignId: campaign.id, businessId: business.id, isActive: true },
-    });
-
-    // Link game to campaign
-    await prisma.gameCampaign.create({
-      data: { gameId: game.id, campaignId: campaign.id, isActive: true, maxPlaysPerCustomer: 10 },
-    });
-
     // Game config per business
-    const config = await prisma.gameConfig.create({
+    await prisma.gameConfig.create({
       data: {
         gameId: game.id,
         businessId: business.id,
-        name: `${cn.name} Config`,
+        name: `${business.name} Game Config`,
         isActive: true,
         config: { boxes: prizeBoxes },
       },
     });
-
-    // Campaign rewards
-    const rewards = [
-      { name: '10% Discount', description: 'Get 10% off your next purchase', rewardType: 'Discount' as const, rewardValue: 10, quantity: 100, remaining: 100 },
-      { name: '$25 Voucher', description: '$25 store credit voucher', rewardType: 'Voucher' as const, rewardValue: 25, quantity: 50, remaining: 50 },
-      { name: 'Free Gift', description: 'A complimentary gift with purchase', rewardType: 'FreeProduct' as const, rewardValue: 0, quantity: 30, remaining: 30 },
-    ];
-
-    for (const r of rewards) {
-      await prisma.campaignReward.create({
-        data: {
-          campaignId: campaign.id,
-          name: r.name,
-          description: r.description,
-          rewardType: r.rewardType,
-          rewardValue: r.rewardValue,
-          quantity: r.quantity,
-          remaining: r.remaining,
-        },
-      });
-    }
   }
 
+  // ── Demo MCOMLinks / Rotator QLink ──
+  const demoOwnerBusiness = createdBusinesses[0].business;
+  const demoQlink = await prisma.qLink.upsert({
+    where: { code: 'MCOMLINKS' },
+    create: {
+      businessId: demoOwnerBusiness.id,
+      type: 'Business',
+      code: 'MCOMLINKS',
+      label: 'MCOMLinks Demo Rotator',
+      isActive: true,
+      targetUrl: '/r/MCOMLINKS',
+    },
+    update: {
+      businessId: demoOwnerBusiness.id,
+      isActive: true,
+      label: 'MCOMLinks Demo Rotator',
+      targetUrl: '/r/MCOMLINKS',
+    },
+  });
   // ── Sample activity for the customer ──
   await prisma.customerActivityLog.createMany({
     data: [
@@ -222,9 +194,10 @@ async function main() {
   console.log('✅ Seed complete!');
   console.log(`  👤 Owner:     owner@demo.com / password123`);
   console.log(`  👤 Customer:  customer@demo.com / password123`);
+  console.log('  👤 SuperAdmin: credentials are configured through the local environment');
   console.log(`  🎮 Game ID:   ${game.id}`);
   console.log(`  🏪 Businesses: ${createdBusinesses.length}`);
-  console.log(`  📋 Campaigns:  ${campaignNames.length}`);
+  console.log(`  🔗 Rotator:    http://localhost:5004/r/MCOMLINKS`);
 }
 
 main()

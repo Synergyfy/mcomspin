@@ -48,7 +48,21 @@ export class MallMarketingController {
 
   @Post('qlinks')
   @ApiOperation({ summary: 'Create QLink' })
-  createQlink(@Body() dto: { name: string; type: string; destinationUrl?: string; businessId: string }) {
+  createQlink(
+    @Body()
+    dto: {
+      name: string;
+      type: string;
+      destinationUrl?: string;
+      businessId: string;
+      code?: string;
+      campaignId?: string;
+      campaignIds?: string[];
+      startsAt?: string;
+      endsAt?: string;
+      maxScans?: number;
+    },
+  ) {
     return this.mallMarketingService.createQlink(dto);
   }
 

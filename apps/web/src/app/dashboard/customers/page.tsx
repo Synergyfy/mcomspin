@@ -27,6 +27,7 @@ function getInitials(name: string | undefined | null) {
 export default function CustomersPage() {
   const { data: customersData, isLoading, isError } = useBusinessCustomers();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'New' | 'Returning'>('all');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
   const customerRows: any[] = React.useMemo(() => {
@@ -46,7 +47,9 @@ export default function CustomersPage() {
         phone: c.phone ?? '',
         email: c.email ?? '',
         rewardsWon,
-        rewardsRedeemed: 0,
+        rewardsRedeemed: Array.isArray(c.customerRewards)
+          ? c.customerRewards.filter((reward: any) => reward.usedAt != null).length
+          : 0,
         lastVisit: lastSession
           ? new Date(lastSession.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
           : '—',
@@ -61,7 +64,8 @@ export default function CustomersPage() {
     const email = c.email ? String(c.email).toLowerCase() : '';
     const term = searchTerm.toLowerCase();
     
-    return name.includes(term) || phone.includes(searchTerm) || email.includes(term);
+    const matchesSearch = name.includes(term) || phone.includes(searchTerm) || email.includes(term);
+    return matchesSearch && (statusFilter === 'all' || c.status === statusFilter);
   });
 
   if (isLoading && customerRows.length === 0) {
@@ -99,9 +103,6 @@ export default function CustomersPage() {
           <h2 className="text-2xl font-bold text-[#1a1a1a]">Customer Database</h2>
           <p className="text-[#888] mt-1">Manage and track your customer engagement and reward history.</p>
         </div>
-        <button className="px-5 py-2.5 bg-[#1a1a1a] text-white rounded-2xl text-[13px] font-bold hover:bg-[#f97316] transition-all shadow-lg shadow-black/5">
-          Export Customer List
-        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -121,11 +122,14 @@ export default function CustomersPage() {
                 className="bg-transparent text-[13px] text-[#1a1a1a] placeholder:text-[#bbb] outline-none flex-1"
               />
             </div>
-            <select className="bg-white border border-[#eee] rounded-2xl px-4 py-2.5 text-[13px] font-medium text-[#666] outline-none hover:border-[#ddd] transition-colors">
-              <option>All Customers</option>
-              <option>New</option>
-              <option>Returning</option>
-              <option>Top Winners</option>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+              className="bg-white border border-[#eee] rounded-2xl px-4 py-2.5 text-[13px] font-medium text-[#666] outline-none hover:border-[#ddd] transition-colors"
+            >
+              <option value="all">All Customers</option>
+              <option value="New">New</option>
+              <option value="Returning">Returning</option>
             </select>
           </div>
 
@@ -147,8 +151,10 @@ export default function CustomersPage() {
                   {filteredCustomers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center py-16">
-                        <p className="text-[15px] font-bold text-[#1a1a1a]">No customers found</p>
-                        <p className="text-[13px] text-[#888] mt-1">Customers who engage with your business will appear here.</p>
+                        <p className={`text-[15px] font-bold ${isError ? 'text-red-600' : 'text-[#1a1a1a]'}`}>
+                          {isError ? 'Could not load customers' : 'No customers found'}
+                        </p>
+                        {!isError && <p className="text-[13px] text-[#888] mt-1">Customers who engage with your business will appear here.</p>}
                       </td>
                     </tr>
                   ) : (
@@ -207,7 +213,9 @@ export default function CustomersPage() {
             <div className="md:hidden divide-y divide-[#f5f5f3]">
               {filteredCustomers.length === 0 ? (
                 <div className="text-center py-12">
-                  <p className="text-[15px] font-bold text-[#1a1a1a]">No customers found</p>
+                  <p className={`text-[15px] font-bold ${isError ? 'text-red-600' : 'text-[#1a1a1a]'}`}>
+                    {isError ? 'Could not load customers' : 'No customers found'}
+                  </p>
                 </div>
               ) : (
                 filteredCustomers.map((customer: any) => (

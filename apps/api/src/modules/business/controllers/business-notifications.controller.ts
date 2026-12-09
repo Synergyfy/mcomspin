@@ -13,8 +13,8 @@ export class BusinessNotificationsController {
   constructor(private readonly businessNotificationsService: BusinessNotificationsService) {}
 
   @Post('send')
-  @ApiOperation({ summary: 'Send notification to customers' })
+  @ApiOperation({ summary: 'Create a notification for the authenticated business user' })
   send(@Req() req: any, @Body() dto: SendNotificationDto) {
-    return this.businessNotificationsService.send(req.businessId, dto);
+    return this.businessNotificationsService.send(req.user.id, dto);
   }
 }

@@ -6,7 +6,7 @@
     "dev": "next dev -p 5004",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint src"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.0",

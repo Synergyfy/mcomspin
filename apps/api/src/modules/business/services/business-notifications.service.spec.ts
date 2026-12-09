@@ -5,7 +5,6 @@ import { mockPrisma } from '../../../../test/mocks';
 
 describe('BusinessNotificationsService', () => {
   let service: BusinessNotificationsService;
-  let prisma: typeof mockPrisma;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -16,43 +15,35 @@ describe('BusinessNotificationsService', () => {
     }).compile();
 
     service = module.get<BusinessNotificationsService>(BusinessNotificationsService);
-    prisma = module.get(PrismaService);
     jest.clearAllMocks();
   });
 
-  it('should send notifications to all unique customers', async () => {
-    mockPrisma.gameSession.findMany.mockResolvedValue([
-      { customerId: 'cust-1' },
-      { customerId: 'cust-2' },
-      { customerId: 'cust-1' },
-    ]);
-    mockPrisma.notification.createMany.mockResolvedValue({ count: 2 });
+  it('creates an in-app notification for the authenticated user', async () => {
+    mockPrisma.notification.create.mockResolvedValue({ id: 'notice-1', userId: 'business-user-1' });
 
-    const result = await service.send('biz-1', {
+    const result = await service.send('business-user-1', {
       title: 'New Reward',
       message: 'You won a discount!',
       channels: ['Email' as any],
     });
 
-    expect(result.sent).toBe(3);
-    expect(mockPrisma.notification.createMany).toHaveBeenCalledWith({
-      data: expect.arrayContaining([
-        expect.objectContaining({ userId: 'cust-1', title: 'New Reward' }),
-        expect.objectContaining({ userId: 'cust-2' }),
-      ]),
+    expect(result.sent).toBe(1);
+    expect(result.channels).toEqual(['InApp']);
+    expect(mockPrisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 'business-user-1',
+        title: 'New Reward',
+        body: 'You won a discount!',
+        channel: 'InApp',
+      }),
     });
+    expect(mockPrisma.notification.createMany).not.toHaveBeenCalled();
   });
 
-  it('should return 0 sent when no customers', async () => {
-    mockPrisma.gameSession.findMany.mockResolvedValue([]);
-
-    const result = await service.send('biz-1', {
-      title: 'Test',
-      message: 'Test message',
-      channels: ['Email' as any],
-    });
-
-    expect(result.sent).toBe(0);
-    expect(mockPrisma.notification.createMany).not.toHaveBeenCalled();
+  it('does not send to customer recipients', async () => {
+    mockPrisma.notification.create.mockResolvedValue({ id: 'notice-2', userId: 'business-user-2' });
+    await service.send('business-user-2', { title: 'Test', message: 'Test message' });
+    expect(mockPrisma.gameSession.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.customerReward.findMany).not.toHaveBeenCalled();
   });
 });

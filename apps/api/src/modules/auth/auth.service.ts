@@ -12,6 +12,7 @@ import { SocialLoginDto } from './dto/social-login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { Role } from '../../common/constants/roles.constant';
+import type { McomIdentity } from './mcom-sso.service';
 
 @Injectable()
 export class AuthService {
@@ -64,6 +65,166 @@ export class AuthService {
     return this.generateTokens(user.id, user.email);
   }
 
+  async loginWithMcom(identity: McomIdentity) {
+    const email = identity.email?.trim().toLowerCase();
+    if (!email) throw new UnauthorizedException('CHS identity has no email');
+
+    const roleName = this.mapMcomRole(identity);
+    const role = await this.prisma.role.upsert({
+      where: { name: roleName },
+      update: {},
+      create: { name: roleName, isSystem: true },
+    });
+
+    const mcomUserId = identity.id || identity.sub || identity.mcomUserId;
+    const existing = (mcomUserId
+      ? await this.prisma.user.findUnique({
+          where: { chsId: String(mcomUserId) },
+          include: { roles: { select: { roleId: true, role: { select: { name: true } } } } },
+        })
+      : null) ?? (await this.prisma.user.findUnique({
+        where: { email },
+        include: { roles: { select: { roleId: true, role: { select: { name: true } } } } },
+      }));
+
+    if (existing && !existing.isActive) {
+      throw new UnauthorizedException('This account is inactive');
+    }
+
+    const name = identity.name?.trim() || '';
+    const nameParts = name.split(/\s+/).filter(Boolean);
+    const firstName = identity.firstName?.trim() || nameParts[0] || email;
+    const lastName = identity.lastName?.trim() || nameParts.slice(1).join(' ');
+    const preservedSuperAdminRoleIds = existing?.roles
+      .filter((userRole) => userRole.role.name === Role.SuperAdmin)
+      .map((userRole) => userRole.roleId) ?? [];
+    const roleIds = [...new Set([role.id, ...preservedSuperAdminRoleIds])];
+    const roles = {
+      deleteMany: {},
+      create: roleIds.map((roleId) => ({ roleId })),
+    };
+
+    const user = existing
+      ? await this.prisma.user.update({
+          where: { id: existing.id },
+          data: {
+            chsId: mcomUserId ? String(mcomUserId) : existing.chsId,
+            externalSource: 'CHS',
+            email,
+            firstName,
+            lastName,
+            isEmailVerified: true,
+            roles,
+          },
+        })
+      : await this.prisma.user.create({
+          data: {
+            chsId: mcomUserId ? String(mcomUserId) : undefined,
+            externalSource: 'CHS',
+            email,
+            firstName,
+            lastName,
+            passwordHash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12),
+            isEmailVerified: true,
+            roles: { create: { roleId: role.id } },
+          },
+        });
+
+    if (roleName === Role.BusinessOwner) {
+      await this.syncMcomBusiness(identity, user.id, email);
+    }
+
+    return this.generateTokens(user.id, user.email);
+  }
+
+  private async syncMcomBusiness(identity: McomIdentity, userId: string, email: string) {
+    const profile = identity.businessProfile;
+    const businessName =
+      profile?.businessName?.trim() ||
+      identity.businessName?.trim() ||
+      identity.name?.trim();
+    if (!businessName) {
+      throw new UnauthorizedException('CHS business profile is missing a business name');
+    }
+
+    const chsBusinessId = identity.businessId?.trim() || profile?.id?.trim() || undefined;
+    const businessByChsId = chsBusinessId
+      ? await this.prisma.business.findUnique({ where: { chsBusinessId } })
+      : null;
+    const businessByOwner = await this.prisma.business.findFirst({
+      where: { ownerId: userId, deletedAt: null },
+    });
+
+    if (businessByChsId && businessByChsId.ownerId !== userId) {
+      throw new ConflictException('CHS business is linked to a different local user');
+    }
+    if (businessByChsId?.deletedAt) {
+      throw new ConflictException('CHS business is linked to an archived local business');
+    }
+    if (businessByChsId && businessByOwner && businessByChsId.id !== businessByOwner.id) {
+      throw new ConflictException('Multiple local businesses require explicit CHS linking');
+    }
+
+    const existing = businessByChsId || businessByOwner;
+    if (existing?.chsBusinessId && chsBusinessId && existing.chsBusinessId !== chsBusinessId) {
+      throw new ConflictException('Local business is linked to a different CHS business');
+    }
+
+    const existingMetadata = existing?.metadata;
+    const metadata = {
+      ...(existingMetadata &&
+      typeof existingMetadata === 'object' &&
+      !Array.isArray(existingMetadata)
+        ? existingMetadata
+        : {}),
+      businessType: profile?.businessType ?? null,
+      industry: profile?.industry ?? null,
+      category: profile?.category ?? null,
+      subCategory: profile?.subCategory ?? null,
+      address: profile?.address ?? null,
+      postcode: profile?.postcode ?? null,
+      country: profile?.country ?? null,
+      openingHours: profile?.openingHours ?? null,
+      socialMedia: profile?.socialMedia ?? null,
+      membershipLevel: profile?.membershipLevel ?? null,
+      membershipTier: profile?.membershipTier ?? null,
+      membershipStatus: profile?.membershipStatus ?? null,
+    };
+
+    const data = {
+      chsBusinessId,
+      externalSource: 'CHS',
+      name: businessName,
+      description: profile?.description ?? undefined,
+      logoUrl: profile?.logoUrl ?? identity.avatarUrl ?? undefined,
+      contactEmail: profile?.email?.trim().toLowerCase() || email,
+      contactPhone: profile?.phone ?? identity.phone ?? undefined,
+      websiteUrl: profile?.website ?? undefined,
+      metadata,
+    };
+
+    if (existing) {
+      await this.prisma.business.update({
+        where: { id: existing.id },
+        data,
+      });
+      return;
+    }
+
+    const slugBase =
+      businessName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'business';
+    await this.prisma.business.create({
+      data: {
+        ...data,
+        ownerId: userId,
+        slug: `${slugBase}-${userId.slice(0, 8)}`,
+      },
+    });
+  }
+
   async refresh(refreshToken: string) {
     try {
       const payload = this.jwtService.verify(refreshToken, {
@@ -108,7 +269,7 @@ export class AuthService {
       where: { id: userId },
       select: {
         id: true, email: true, phone: true, firstName: true, lastName: true,
-        avatarUrl: true, isEmailVerified: true, isPhoneVerified: true,
+        avatarUrl: true, metadata: true, isEmailVerified: true, isPhoneVerified: true,
         roles: { include: { role: { select: { name: true } } } },
         ownedBusinesses: { select: { id: true, name: true, slug: true } },
       },
@@ -151,7 +312,7 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
-    let user = stored.email
+    const user = stored.email
       ? await this.prisma.user.findUnique({ where: { email: stored.email } })
       : null;
 
@@ -269,5 +430,37 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken, user: { id: userId, email, roles } };
+  }
+
+  private mapMcomRole(identity: McomIdentity): Role {
+    const aliases: Record<string, Role> = {
+      SUPERADMIN: Role.SuperAdmin,
+      SUPER_ADMIN: Role.SuperAdmin,
+      ADMIN: Role.BoroughAdmin,
+      BOROUGHADMIN: Role.BoroughAdmin,
+      BOROUGH_ADMIN: Role.BoroughAdmin,
+      HIGHSTREETMANAGER: Role.HighStreetManager,
+      HIGH_STREET_MANAGER: Role.HighStreetManager,
+      ACCOUNTMANAGER: Role.AccountManager,
+      ACCOUNT_MANAGER: Role.AccountManager,
+      AGENT: Role.AccountManager,
+      CONSULTANT: Role.AccountManager,
+      BUSINESS: Role.BusinessOwner,
+      BUSINESSOWNER: Role.BusinessOwner,
+      BUSINESS_OWNER: Role.BusinessOwner,
+      OWNER: Role.BusinessOwner,
+      STAFF: Role.Staff,
+      CUSTOMER: Role.Customer,
+      CONSUMER: Role.Customer,
+    };
+
+    for (const candidate of [identity.role, identity.profileType]) {
+      if (typeof candidate !== 'string') continue;
+      const normalized = candidate.trim().replace(/[\s-]+/g, '_').toUpperCase();
+      const mapped = aliases[normalized] || aliases[normalized.replace(/_/g, '')];
+      if (mapped) return mapped;
+    }
+
+    throw new UnauthorizedException('CHS identity has no supported MCOMSpin role');
   }
 }

@@ -5,7 +5,6 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { BusinessAuthController } from './controllers/business-auth.controller';
 import { BusinessDashboardController } from './controllers/business-dashboard.controller';
 import { BusinessProfileController } from './controllers/business-profile.controller';
-import { BusinessCampaignsController } from './controllers/business-campaigns.controller';
 import { BusinessRewardsController } from './controllers/business-rewards.controller';
 import { BusinessGameController } from './controllers/business-game.controller';
 import { BusinessCustomersController } from './controllers/business-customers.controller';
@@ -18,11 +17,14 @@ import { BusinessLocalMallController } from './controllers/business-local-mall.c
 import { BusinessPromotionsController } from './controllers/business-promotions.controller';
 import { BusinessEventsController } from './controllers/business-events.controller';
 import { BusinessGamificationController } from './controllers/business-gamification.controller';
+import { BusinessSupportController } from './controllers/business-support.controller';
+import { BusinessQrController } from './controllers/business-qr.controller';
+import { BusinessSupportService } from './services/business-support.service';
+import { BusinessQrService } from './services/business-qr.service';
 import { BusinessSalesSettingsController } from './controllers/business-sales-settings.controller';
 import { BusinessAuthService } from './services/business-auth.service';
 import { BusinessDashboardService } from './services/business-dashboard.service';
 import { BusinessProfileService } from './services/business-profile.service';
-import { BusinessCampaignsService } from './services/business-campaigns.service';
 import { BusinessRewardsService } from './services/business-rewards.service';
 import { BusinessGameService } from './services/business-game.service';
 import { BusinessCustomersService } from './services/business-customers.service';
@@ -56,7 +58,6 @@ import { BusinessOwnerGuard } from './guards/business-owner.guard';
     BusinessAuthController,
     BusinessDashboardController,
     BusinessProfileController,
-    BusinessCampaignsController,
     BusinessRewardsController,
     BusinessGameController,
     BusinessCustomersController,
@@ -77,7 +78,6 @@ import { BusinessOwnerGuard } from './guards/business-owner.guard';
     BusinessAuthService,
     BusinessDashboardService,
     BusinessProfileService,
-    BusinessCampaignsService,
     BusinessRewardsService,
     BusinessGameService,
     BusinessCustomersService,

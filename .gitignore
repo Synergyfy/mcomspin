@@ -5,6 +5,7 @@ node_modules/
 .next/
 out/
 dist/
+apps/api/uploads/
 
 .DS_Store
 *.pem

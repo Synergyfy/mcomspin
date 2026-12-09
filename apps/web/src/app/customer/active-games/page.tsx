@@ -4,8 +4,15 @@ import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } fr
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
 import api from '@/services/api';
-import { useCustomerDashboard, useCustomerCampaigns, useCustomerActivity, useClaimReward, usePlayGame, useDropBall } from '@/services/customer';
+import { usePublicGames, type PublicGameSummary } from '@/services/public';
+import { useCustomerDashboard, useCustomerCampaigns, useClaimReward, usePlayGame, useDropBall, useGameEligibility } from '@/services/customer';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  beginPlinkoDrop,
+  createPlinkoPhysicsState,
+  resizePlinkoBoard,
+  stepPlinkoPhysics,
+} from '../plinko-physics';
 import {
   Star,
   Volume2,
@@ -58,10 +65,63 @@ type Campaign = {
   gameId?: string;
   gameName?: string;
   imageUrl?: string;
+  ledBy?: 'Platform' | 'Business';
+  businesses?: PublicGameSummary['businesses'];
+  visualConfig?: PublicGameSummary['visualConfig'];
+  physicsConfig?: GamePhysicsConfig;
   metadata?: {
     thumbnailUrl?: string;
     [key: string]: any;
   };
+};
+
+type GamePhysicsConfig = {
+  pegDensity: 'low' | 'medium' | 'high';
+  ballSpeed: 'slow' | 'normal' | 'fast';
+  bounce: number;
+};
+
+type GameRequestError = {
+  response?: {
+    status?: number;
+    data?: {
+      error?: { message?: unknown };
+      message?: unknown;
+    };
+  };
+};
+
+function getGameRequestErrorMessage(error: unknown, fallback: string) {
+  const requestError = error as GameRequestError;
+  if (requestError.response?.status === 401) {
+    return 'Your session has expired. Please sign in again.';
+  }
+  const message = requestError.response?.data?.error?.message ?? requestError.response?.data?.message;
+  if (typeof message === 'string' && message.trim()) return message;
+  if (Array.isArray(message)) {
+    const messages = message.filter((item): item is string => typeof item === 'string' && !!item.trim());
+    if (messages.length) return messages.join(', ');
+  }
+  if (!requestError.response) return 'Could not connect to the game service. Please try again.';
+  return fallback;
+}
+
+const DEFAULT_GAME_PHYSICS: GamePhysicsConfig = {
+  pegDensity: 'high',
+  ballSpeed: 'normal',
+  bounce: 0.6,
+};
+
+const PEG_COLUMNS: Record<GamePhysicsConfig['pegDensity'], number> = {
+  low: 7,
+  medium: 9,
+  high: 11,
+};
+
+const BALL_SPEED_SETTINGS: Record<GamePhysicsConfig['ballSpeed'], { gravity: number; maxVelocity: number }> = {
+  slow: { gravity: 210, maxVelocity: 680 },
+  normal: { gravity: 280, maxVelocity: 840 },
+  fast: { gravity: 350, maxVelocity: 1000 },
 };
 
 const THEMES = {
@@ -93,23 +153,32 @@ const BOX_COLORS = [
   'from-yellow-500 to-yellow-700', // Gold
 ];
 
+const GAME_MUSIC_CHORDS = [
+  [73.42, 110, 146.83, 174.61, 220, 293.66],
+  [58.27, 87.31, 116.54, 146.83, 174.61, 220],
+  [49, 73.42, 98, 116.54, 146.83, 196, 220],
+  [55, 82.41, 110, 146.83, 164.81, 220, 246.94],
+] as const;
 
-
-
+const SWEEPER_Y = 45;
 
 /* ─── PLINKO PHYSICS COMPONENT ─── */
 
 const ArcadePlinkoBoard = ({
   activeGame,
-  onWin,
+  onLanded,
   playSound,
   dropTrigger,
+  targetBoxIndex,
+  physicsConfig,
   onStateChange
 }: {
   activeGame: Campaign,
-  onWin: (prizeIndex: number) => void,
+  onLanded: () => void,
   playSound: (type: any) => void,
   dropTrigger: number,
+  targetBoxIndex: number | null,
+  physicsConfig: GamePhysicsConfig,
   onStateChange: (state: 'sweeping' | 'dropping' | 'landed') => void
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -117,6 +186,12 @@ const ArcadePlinkoBoard = ({
   const prizeImagesRef = useRef<Record<number, HTMLImageElement>>({});
 
   const [gameState, setGameState] = useState<'sweeping' | 'dropping' | 'landed'>('sweeping');
+  const gameStateRef = useRef(gameState);
+  const playSoundRef = useRef(playSound);
+  const onLandedRef = useRef(onLanded);
+  gameStateRef.current = gameState;
+  playSoundRef.current = playSound;
+  onLandedRef.current = onLanded;
 
   useEffect(() => {
     // Preload prize images
@@ -136,75 +211,48 @@ const ArcadePlinkoBoard = ({
   }, [gameState, onStateChange]);
 
   useEffect(() => {
-    if (dropTrigger > 0 && gameState === 'sweeping') {
-      physics.current.ball.isDropping = true;
-      playSound('suspense');
+    if (dropTrigger > 0 && gameStateRef.current === 'sweeping' && targetBoxIndex !== null) {
+      beginPlinkoDrop(physics.current, targetBoxIndex);
+      playSoundRef.current('suspense');
+      gameStateRef.current = 'dropping';
       setGameState('dropping');
     }
-  }, [dropTrigger]);
+  }, [dropTrigger, targetBoxIndex]);
 
-  const physics = useRef({
-    width: 0,
-    height: 0,
-    ball: { x: 0, y: 30, vx: 0, vy: 0, radius: 10, isDropping: false },
-    pegs: [] as { x: number, y: number, radius: number, flash: number }[],
-    bins: [] as { x: number, width: number, prizeIndex: number }[],
-    sweepDirection: 1,
-    sweepSpeed: 6,
-    settleTimer: 0
-  });
+  const physics = useRef(createPlinkoPhysicsState());
 
   useEffect(() => {
     const p = physics.current;
-    if (!containerRef.current || !canvasRef.current) return;
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
 
-    const w = containerRef.current.clientWidth;
-    const h = containerRef.current.clientHeight;
-    canvasRef.current.width = w;
-    canvasRef.current.height = h;
-    p.width = w;
-    p.height = h;
-
-    // Generate Pegs
-    p.pegs = [];
-    const rows = 10;
-    const cols = 7;
-    const startY = 90;
-    const endY = h - 120;
-    const spacingX = w / cols;
-    const spacingY = (endY - startY) / rows;
-
-    for (let r = 0; r < rows; r++) {
-      const isOffset = r % 2 !== 0;
-      const cCount = isOffset ? cols - 1 : cols;
-      const offset = isOffset ? spacingX : spacingX / 2;
-      for (let c = 0; c < cCount; c++) {
-        // Add random jitter to make the board unpredictable
-        const jitterX = (Math.random() - 0.5) * (spacingX * 0.45);
-        const jitterY = (Math.random() - 0.5) * (spacingY * 0.45);
-
-        p.pegs.push({
-          x: c * spacingX + offset + jitterX,
-          y: startY + r * spacingY + jitterY,
-          radius: 8,
-          flash: 0
-        });
-      }
-    }
-
-    // Generate Bins
-    p.bins = [];
-    const binCount = activeGame.boxCount;
-    const binW = w / binCount;
-    for (let i = 0; i < binCount; i++) {
-      p.bins.push({ x: i * binW, width: binW, prizeIndex: i });
-    }
-
-    const ballRadius = w < 500 ? 7 : 12;
-    p.ball = { x: w / 2, y: 35, vx: 0, vy: 0, radius: ballRadius, isDropping: false };
+    p.width = 0;
+    p.height = 0;
+    p.targetBoxIndex = null;
+    p.ball.phase = 'sweeping';
+    p.ball.isDropping = false;
     p.sweepDirection = 1;
+    gameStateRef.current = 'sweeping';
     setGameState('sweeping');
-  }, [activeGame]);
+
+    const resize = () => {
+      const { width, height } = container.getBoundingClientRect();
+      if (!width || !height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      p.dpr = dpr;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const context = canvas.getContext('2d');
+      context?.setTransform(dpr, 0, 0, dpr, 0, 0);
+      resizePlinkoBoard(p, width, height, activeGame.boxCount, PEG_COLUMNS[physicsConfig.pegDensity]);
+    };
+
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    resize();
+    return () => observer.disconnect();
+  }, [activeGame, physicsConfig]);
 
   useEffect(() => {
     let afId: number;
@@ -213,16 +261,32 @@ const ArcadePlinkoBoard = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const p = physics.current;
+    const speedSettings = BALL_SPEED_SETTINGS[physicsConfig.ballSpeed];
 
     const trail: { x: number, y: number, life: number }[] = [];
     const sparkles: { x: number, y: number, vx: number, vy: number, life: number, color: string }[] = [];
     let frameCount = 0;
+    let lastFrameTime = 0;
+    let animationTime = 0;
+    let accumulator = 0;
+    let trailTimer = 0;
+    let lastCollisionSoundAt = 0;
+    let landedAtTime = 0;
+    let didLand = false;
+    const fixedStep = 1 / 120;
+    const tuning = { ...speedSettings, bounce: physicsConfig.bounce };
+    const randomSparkColor = () => ['#facc15', '#f97316', '#a78bfa', '#38bdf8', '#fb7185'][Math.floor(Math.random() * 5)];
 
     const draw = () => {
       afId = requestAnimationFrame(draw);
-      frameCount++;
+      const now = performance.now();
+      const frameDelta = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.15) : 0;
+      lastFrameTime = now;
+      animationTime += frameDelta;
+      frameCount = Math.floor(animationTime * 60);
 
       // ── IMMERSIVE GRADIENT BACKGROUND ──
+      if (!p.width || !p.height) return;
       ctx.clearRect(0, 0, p.width, p.height);
       const bgGrad = ctx.createLinearGradient(0, 0, 0, p.height);
       bgGrad.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
@@ -244,133 +308,73 @@ const ArcadePlinkoBoard = ({
       }
       ctx.restore();
 
-      if (p.ball.isDropping) {
-        p.ball.vy += 0.5;
-        p.ball.vy *= 0.99;
-        p.ball.vx *= 0.98;
-        if (p.ball.vy > 18) p.ball.vy = 18;
-
-        p.ball.x += p.ball.vx;
-        p.ball.y += p.ball.vy;
-
-        // Trail emission
-        if (Math.random() > 0.3) {
-          trail.push({ x: p.ball.x, y: p.ball.y, life: 1.0 });
-        }
-
-        // Peg Collisions
-        for (const peg of p.pegs) {
-          peg.flash *= 0.85;
-          const dx = p.ball.x - peg.x;
-          const dy = p.ball.y - peg.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          const minDist = p.ball.radius + peg.radius;
-
-          if (dist < minDist) {
-            const overlap = minDist - dist;
-            const nx = dx / dist;
-            const ny = dy / dist;
-            p.ball.x += nx * overlap;
-            p.ball.y += ny * overlap;
-
-            const dot = p.ball.vx * nx + p.ball.vy * ny;
-            p.ball.vx = (p.ball.vx - 2 * dot * nx) * 0.6;
-            p.ball.vy = (p.ball.vy - 2 * dot * ny) * 0.6;
-
-            p.ball.vx += (Math.random() - 0.5) * 16;
-            p.ball.vy -= Math.random() * 5;
-
-            peg.flash = 1.0;
-            playSound('click');
-
-            // Spawn sparkles on collision
-            for (let sp = 0; sp < 5; sp++) {
-              sparkles.push({
-                x: peg.x, y: peg.y,
-                vx: (Math.random() - 0.5) * 6,
-                vy: (Math.random() - 0.5) * 6,
-                life: 1.0,
-                color: ['#facc15', '#f97316', '#a78bfa', '#38bdf8', '#fb7185'][Math.floor(Math.random() * 5)]
-              });
-            }
-          }
-        }
-
-        // Walls
-        if (p.ball.x < p.ball.radius) { p.ball.x = p.ball.radius; p.ball.vx *= -0.7; }
-        if (p.ball.x > p.width - p.ball.radius) { p.ball.x = p.width - p.ball.radius; p.ball.vx *= -0.7; }
-
-        // ── Bin Divider Wall Collisions ──
-        // Physical walls between bins so ball can't sit on the edge
-        const wallZoneTop = p.height - 120;
-        if (p.ball.y > wallZoneTop) {
-          for (let i = 1; i < p.bins.length; i++) {
-            const wallX = p.bins[i].x;
-            const distToWall = p.ball.x - wallX;
-            if (Math.abs(distToWall) < p.ball.radius + 2) {
-              // Push ball away from divider wall
-              if (distToWall < 0) {
-                p.ball.x = wallX - p.ball.radius - 2;
-              } else {
-                p.ball.x = wallX + p.ball.radius + 2;
-              }
-              p.ball.vx *= -0.5;
-            }
-          }
-        }
-
-        // ── Magnetic Snap-to-Center in Landing Zone ──
-        // Gently pulls ball toward the nearest bin center as it approaches the bottom
-        const snapZoneTop = p.height - 80;
-        if (p.ball.y > snapZoneTop) {
-          let nearestBinCenter = p.ball.x;
-          let minDist2 = Infinity;
-          for (const bin of p.bins) {
-            const center = bin.x + bin.width / 2;
-            const d = Math.abs(p.ball.x - center);
-            if (d < minDist2) {
-              minDist2 = d;
-              nearestBinCenter = center;
-            }
-          }
-          // Stronger pull the closer to the bottom
-          const pullStrength = Math.min(0.15, (p.ball.y - snapZoneTop) / (p.height - snapZoneTop) * 0.15);
-          p.ball.vx += (nearestBinCenter - p.ball.x) * pullStrength;
-        }
-
-        // Bins / Settling
-        if (p.ball.y > p.height - 20) {
-          p.ball.y = p.height - 20;
-          p.ball.vy *= -0.3;
-          p.ball.vx *= 0.7;
-
-          if (Math.abs(p.ball.vy) < 1.0 && Math.abs(p.ball.vx) < 1.0) {
-            p.settleTimer++;
-            if (p.settleTimer > 30 && gameState !== 'landed') {
-              // Snap ball to the center of nearest bin before resolving
-              let landedBin = p.bins.find(b => p.ball.x >= b.x && p.ball.x < b.x + b.width);
-              if (landedBin) {
-                p.ball.x = landedBin.x + landedBin.width / 2;
-              }
-              p.ball.isDropping = false;
-              setGameState('landed');
-              if (landedBin) onWin(landedBin.prizeIndex);
-            }
-          }
-        }
-      } else if (gameState === 'sweeping') {
-        p.ball.x += p.sweepSpeed * p.sweepDirection;
+      if (gameStateRef.current === 'sweeping' && frameDelta > 0) {
+        p.ball.x += p.sweepSpeed * p.sweepDirection * frameDelta;
         if (p.ball.x < p.ball.radius + 20 || p.ball.x > p.width - p.ball.radius - 20) {
+          p.ball.x = Math.max(p.ball.radius + 20, Math.min(p.width - p.ball.radius - 20, p.ball.x));
           p.sweepDirection *= -1;
+        }
+      }
+
+      if (p.ball.isDropping && !didLand) {
+        accumulator += frameDelta;
+        let steps = 0;
+        while (accumulator >= fixedStep && steps < 20) {
+          const result = stepPlinkoPhysics(
+            p,
+            fixedStep,
+            tuning,
+          );
+          accumulator -= fixedStep;
+          steps++;
+
+          for (const impact of result.impacts) {
+            if (sparkles.length < 100) {
+              for (let sparkle = 0; sparkle < 3; sparkle++) {
+                sparkles.push({
+                  x: impact.x,
+                  y: impact.y,
+                  vx: (Math.random() - 0.5) * 180,
+                  vy: (Math.random() - 0.5) * 180,
+                  life: 0.55,
+                  color: randomSparkColor(),
+                });
+              }
+            }
+          }
+          if (result.impacts.length && now - lastCollisionSoundAt > 90) {
+            playSoundRef.current('click');
+            lastCollisionSoundAt = now;
+          }
+          if (result.landed) {
+            didLand = true;
+            landedAtTime = animationTime;
+            gameStateRef.current = 'landed';
+            setGameState('landed');
+            playSoundRef.current('click');
+            onLandedRef.current();
+            break;
+          }
+        }
+        if (steps === 20) accumulator = 0;
+
+        if (p.ball.isDropping && frameDelta > 0) {
+          trailTimer += frameDelta;
+          while (trailTimer >= 0.022) {
+            trail.push({ x: p.ball.x, y: p.ball.y, life: 0.48 });
+            trailTimer -= 0.022;
+          }
+          if (trail.length > 36) trail.splice(0, trail.length - 36);
         }
       }
 
       // ── Draw Sparkles ──
       for (let i = sparkles.length - 1; i >= 0; i--) {
         const sp = sparkles[i];
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.life -= 0.04;
+        sp.x += sp.vx * frameDelta;
+        sp.y += sp.vy * frameDelta;
+        sp.vy += 180 * frameDelta;
+        sp.life -= frameDelta * 1.8;
         if (sp.life <= 0) { sparkles.splice(i, 1); continue; }
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, 2 * sp.life, 0, Math.PI * 2);
@@ -386,7 +390,7 @@ const ArcadePlinkoBoard = ({
       // ── Draw Trail ──
       for (let i = trail.length - 1; i >= 0; i--) {
         const t = trail[i];
-        t.life -= 0.05;
+        t.life -= frameDelta * 2.1;
         if (t.life <= 0) { trail.splice(i, 1); continue; }
 
         ctx.beginPath();
@@ -399,13 +403,13 @@ const ArcadePlinkoBoard = ({
       }
 
       // ── Sweeper Line (animated glow) ──
-      if (gameState === 'sweeping') {
+      if (gameStateRef.current === 'sweeping') {
         const glowPulse = Math.sin(frameCount * 0.08) * 0.3 + 0.7;
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(20, 35);
-        ctx.lineTo(p.width - 20, 35);
-        const lineGrad = ctx.createLinearGradient(20, 35, p.width - 20, 35);
+        ctx.moveTo(20, SWEEPER_Y);
+        ctx.lineTo(p.width - 20, SWEEPER_Y);
+        const lineGrad = ctx.createLinearGradient(20, SWEEPER_Y, p.width - 20, SWEEPER_Y);
         lineGrad.addColorStop(0, '#f97316'); // orange-500
         lineGrad.addColorStop(0.5, '#facc15'); // yellow-400
         lineGrad.addColorStop(1, '#f97316'); // orange-500
@@ -427,10 +431,10 @@ const ArcadePlinkoBoard = ({
 
         // Outer glow
         ctx.beginPath();
-        ctx.arc(peg.x, peg.y, peg.radius + 4, 0, Math.PI * 2);
+        ctx.arc(peg.x, peg.y, peg.radius + 3, 0, Math.PI * 2);
         ctx.fillStyle = `${pegColor}22`; // slightly stronger for light mode
         ctx.shadowColor = pegColor;
-        ctx.shadowBlur = 8 * breathe;
+        ctx.shadowBlur = 6 * breathe;
         ctx.fill();
         ctx.shadowBlur = 0;
 
@@ -443,7 +447,7 @@ const ArcadePlinkoBoard = ({
         g.addColorStop(1, `${pegColor}88`);
         ctx.fillStyle = g;
         ctx.shadowColor = pegColor;
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = 4;
         ctx.fill();
         ctx.shadowBlur = 0;
 
@@ -456,7 +460,7 @@ const ArcadePlinkoBoard = ({
         // Flash overlay when hit
         if (peg.flash > 0.05) {
           ctx.beginPath();
-          ctx.arc(peg.x, peg.y, peg.radius + peg.flash * 18, 0, Math.PI * 2);
+          ctx.arc(peg.x, peg.y, peg.radius + peg.flash * 14, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(250, 204, 21, ${peg.flash * 0.5})`;
           ctx.shadowColor = '#facc15';
           ctx.shadowBlur = 30;
@@ -579,9 +583,18 @@ const ArcadePlinkoBoard = ({
       ctx.arc(p.ball.x, p.ball.y, p.ball.radius + 6, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(250, 204, 21, 0.15)';
       ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 35;
+      ctx.shadowBlur = gameStateRef.current === 'landed' ? 42 : 35;
       ctx.fill();
       ctx.shadowBlur = 0;
+
+      if (gameStateRef.current === 'landed') {
+        const pulse = Math.max(0, 1 - (animationTime - landedAtTime) / 0.45);
+        ctx.beginPath();
+        ctx.arc(p.ball.x, p.ball.y, p.ball.radius + 5 + (1 - pulse) * 13, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
 
       // Coin body
       ctx.beginPath();
@@ -620,7 +633,7 @@ const ArcadePlinkoBoard = ({
 
     afId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(afId);
-  }, [activeGame, gameState, onWin, playSound]);
+  }, [activeGame, physicsConfig]);
 
   const handleDrop = () => {
     if (gameState === 'sweeping') {
@@ -635,7 +648,7 @@ const ArcadePlinkoBoard = ({
 
       {gameState === 'sweeping' && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
-          <span className="text-orange-900 font-black text-sm md:text-lg tracking-wider uppercase" style={{ textShadow: '0 0 15px rgba(255,255,255,0.9), 0 2px 4px rgba(249,115,22,0.3)' }}>
+          <span className="text-orange-900 font-black text-sm md:text-lg leading-none tracking-wider uppercase" style={{ textShadow: '0 0 15px rgba(255,255,255,0.9), 0 2px 4px rgba(249,115,22,0.3)' }}>
             TAP <span className="text-orange-600">STOP</span> TO DROP THE COIN!
           </span>
         </div>
@@ -767,29 +780,52 @@ function ArcadeGamesPageContent() {
 
   const { data: profileData } = useCustomerDashboard();
   const { data: campaignsData } = useCustomerCampaigns();
-  const { data: activityData } = useCustomerActivity();
+  const activeGamesQuery = usePublicGames();
   const claimMutation = useClaimReward();
   const playGame = usePlayGame();
+  const { mutate: startGameMutation } = playGame;
   const dropBall = useDropBall();
 
   const profile = profileData?.profile ?? profileData ?? {};
-  const ACTIVE_CAMPAIGNS: Campaign[] = campaignsData?.campaigns ?? campaignsData ?? [];
-  const MOCK_LIVE_ACTIVITIES = activityData ?? [];
+  const ACTIVE_CAMPAIGNS: Campaign[] = useMemo(
+    () => campaignsData?.campaigns ?? campaignsData ?? [],
+    [campaignsData],
+  );
+  const activeGames = activeGamesQuery.data ?? [];
+  const publicGameSlug = searchParams.get('game');
 
   const [activeGame, setActiveGame] = useState<Campaign | null>(null);
   const [selectedIntroGame, setSelectedIntroGame] = useState<Campaign | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [selectedBusinessId, setSelectedBusinessId] = useState('');
   const [wonPrize, setWonPrize] = useState<Prize | null>(null);
   const [showVictoryModal, setShowVictoryModal] = useState(false);
   const [showLossModal, setShowLossModal] = useState(false);
   const [lossLabel, setLossLabel] = useState<string>('Try Again');
   const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+  const [dropError, setDropError] = useState<string | null>(null);
+  const [dropOutcome, setDropOutcome] = useState<any>(null);
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+  const startedPublicGameSlug = useRef<string | null>(null);
+  const activeGameEligibility = useGameEligibility(
+    { gameId: activeGame?.gameId, businessId: selectedBusinessId || undefined },
+    {
+      enabled: Boolean(
+        activeGame?.gameId &&
+        (activeGame.ledBy !== 'Business' || selectedBusinessId),
+      ),
+    },
+  );
+  const [physicsConfig, setPhysicsConfig] = useState<GamePhysicsConfig>(DEFAULT_GAME_PHYSICS);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activityFeed, setActivityFeed] = useState<any[]>([]);
   const [showRewards, setShowRewards] = useState(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const lastClickSoundAtRef = useRef(0);
 
   const [plinkoState, setPlinkoState] = useState<'sweeping' | 'dropping' | 'landed'>('sweeping');
   const [dropTrigger, setDropTrigger] = useState(0);
+  const hasGameSession = Boolean(currentSessionId || sessionId);
 
   const categoryTheme = useMemo(() => {
     if (!activeGame) return 'mall';
@@ -803,25 +839,51 @@ function ArcadeGamesPageContent() {
     return 'mall';
   }, [activeGame]);
 
-  const handleSelectGame = (game: Campaign) => {
+  const handleSelectGame = useCallback((game: Campaign, selectedBusiness?: string) => {
+    const businessId = game.ledBy === 'Business'
+      ? selectedBusiness ?? (game.businesses?.length === 1 ? game.businesses[0].id : undefined)
+      : undefined;
     setActiveGame(game);
+    setSelectedBusinessId(businessId ?? '');
+    setPhysicsConfig(game.physicsConfig ?? DEFAULT_GAME_PHYSICS);
     setEligibilityError(null);
+    setDropError(null);
+    setDropOutcome(null);
+    setDropTargetIndex(null);
     setCurrentSessionId(null);
 
-    playGame.mutate(
-      { gameId: game.gameId, campaignId: game.id },
+    if (game.ledBy === 'Business' && !businessId) return;
+
+    startGameMutation(
+      {
+        ...(game.gameId ? { gameId: game.gameId } : {}),
+        ...(businessId ? { businessId } : {}),
+      },
       {
         onSuccess: (res: any) => {
+          setPhysicsConfig(res?.physicsConfig ?? game.physicsConfig ?? DEFAULT_GAME_PHYSICS);
           if (res?.sessionId) {
             setCurrentSessionId(res.sessionId);
           }
         },
         onError: (err: any) => {
-          const errMsg = err?.response?.data?.message || 'You are not eligible to play this game right now.';
+          const errMsg = getGameRequestErrorMessage(
+            err,
+            'You are not eligible to play this game right now.',
+          );
           setEligibilityError(errMsg);
         }
       }
     );
+  }, [startGameMutation]);
+
+  const startActiveGame = () => {
+    if (!activeGame || (activeGame.ledBy === 'Business' && !selectedBusinessId)) return;
+    if (activeGameEligibility.data?.eligible === false) {
+      setEligibilityError('Game play limit reached');
+      return;
+    }
+    handleSelectGame(activeGame, selectedBusinessId || undefined);
   };
 
   // Auto-select game if campaignId is provided
@@ -832,50 +894,126 @@ function ArcadeGamesPageContent() {
         setActiveGame(foundGame);
         if (sessionId) {
           setCurrentSessionId(sessionId);
+          setPhysicsConfig(foundGame.physicsConfig ?? DEFAULT_GAME_PHYSICS);
         } else {
           handleSelectGame(foundGame);
         }
       }
     }
-  }, [campaignId, ACTIVE_CAMPAIGNS, sessionId]);
+  }, [campaignId, ACTIVE_CAMPAIGNS, sessionId, handleSelectGame]);
+
+  useEffect(() => {
+    if (!publicGameSlug) {
+      startedPublicGameSlug.current = null;
+      return;
+    }
+    if (!activeGamesQuery.data || startedPublicGameSlug.current === publicGameSlug) return;
+    const publicGame = activeGamesQuery.data.find((game) => game.slug === publicGameSlug);
+    if (!publicGame) return;
+
+    const game: Campaign = {
+      id: publicGame.id,
+      gameId: publicGame.id,
+      name: publicGame.name,
+      gameName: publicGame.name,
+      businessName: publicGame.name,
+      businessCategory: 'mall',
+      boxCount: publicGame.boxCount,
+      description: publicGame.description ?? '',
+      prizes: [],
+      imageUrl: publicGame.imageUrl ?? undefined,
+      ledBy: publicGame.ledBy,
+      businesses: publicGame.businesses,
+      visualConfig: publicGame.visualConfig,
+    };
+
+    startedPublicGameSlug.current = publicGameSlug;
+    setActiveGame(game);
+    setSelectedBusinessId(publicGame.businesses.length === 1 ? publicGame.businesses[0].id : '');
+    setPhysicsConfig(DEFAULT_GAME_PHYSICS);
+    setEligibilityError(null);
+    setDropError(null);
+    setDropOutcome(null);
+    setDropTargetIndex(null);
+    setCurrentSessionId(null);
+  }, [publicGameSlug, activeGamesQuery.data]);
 
 
+
+  const getAudioContext = useCallback(() => {
+    if (typeof window === 'undefined' || !window.AudioContext) return null;
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      return audioContextRef.current;
+    }
+
+    audioContextRef.current = new AudioContext();
+    return audioContextRef.current;
+  }, []);
 
   const playSound = useCallback((type: 'click' | 'victory' | 'suspense') => {
     if (!soundEnabled) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (type === 'click') {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.connect(g); g.connect(ctx.destination);
-        o.frequency.setValueAtTime(800, ctx.currentTime);
-        o.frequency.exponentialRampToValueAtTime(300, ctx.currentTime + 0.05);
-        g.gain.setValueAtTime(0.1, ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
-        o.start(); o.stop(ctx.currentTime + 0.05);
-      } else if (type === 'suspense') {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.connect(g); g.connect(ctx.destination); o.type = 'sine';
-        o.frequency.setValueAtTime(150, ctx.currentTime);
-        o.frequency.linearRampToValueAtTime(300, ctx.currentTime + 3.0);
-        g.gain.setValueAtTime(0.15, ctx.currentTime);
-        g.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 3.0);
-        o.start(); o.stop(ctx.currentTime + 3.0);
-      } else if (type === 'victory') {
-        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-          const o = ctx.createOscillator(), g = ctx.createGain();
-          o.connect(g); g.connect(ctx.destination); o.type = 'triangle';
-          o.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.1);
-          g.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.1);
-          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.1 + 1);
-          o.start(ctx.currentTime + i * 0.1);
-          o.stop(ctx.currentTime + i * 0.1 + 1);
-        });
-      }
-    } catch (e) { /* silent */ }
-  }, [soundEnabled]);
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch((error) => console.error('Unable to resume game audio', error));
+    }
+
+    const now = ctx.currentTime;
+    if (type === 'click') {
+      if (now - lastClickSoundAtRef.current < 0.06) return;
+      lastClickSoundAtRef.current = now;
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = 'triangle';
+      oscillator.frequency.setValueAtTime(240, now);
+      oscillator.frequency.exponentialRampToValueAtTime(125, now + 0.12);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.035, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.14);
+      return;
+    }
+
+    if (type === 'suspense') {
+      [
+        { frequency: 55, peak: 0.065, wave: 'sine' as OscillatorType },
+        { frequency: 110, peak: 0.022, wave: 'triangle' as OscillatorType },
+      ].forEach(({ frequency, peak, wave }) => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = wave;
+        oscillator.frequency.setValueAtTime(frequency, now);
+        oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.33, now + 3);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(peak, now + 0.5);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 3.05);
+      });
+      return;
+    }
+
+    [146.83, 185, 220, 277.18, 329.63].forEach((frequency, index) => {
+      const startAt = now + index * 0.08;
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(0.045, startAt + 0.2);
+      gain.gain.setValueAtTime(0.045, startAt + 1.2);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 2.2);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + 2.25);
+    });
+  }, [getAudioContext, soundEnabled]);
 
   const fireVictoryConfetti = useCallback(() => {
     const duration = 3000;
@@ -887,40 +1025,61 @@ function ArcadeGamesPageContent() {
     }());
   }, []);
 
-  const handlePlinkoWin = useCallback((prizeIndex: number) => {
+  const requestDrop = useCallback(() => {
     if (!activeGame) return;
-    if (!currentSessionId && !sessionId) return;
+    if ((!currentSessionId && !sessionId) || dropBall.isPending || dropOutcome) return;
     const targetSessionId = (currentSessionId || sessionId)!;
+    setDropError(null);
     dropBall.mutate(
-      { sessionId: targetSessionId, boxIndex: prizeIndex % activeGame.boxCount },
+      { sessionId: targetSessionId },
       {
         onSuccess: (res: any) => {
-          if (res?.isWin && res?.reward) {
-            setWonPrize({
-              title: res.reward.name,
-              value: res.reward.value || 'Custom Value',
-              type: res.reward.type?.toLowerCase() || 'voucher',
-              rarity: res.box?.rarity || 'rare',
-              details: res.box?.label || res.reward.name,
-              expiryDate: '30 days',
-              terms: 'Valid at storefront',
-            });
-            playSound('victory');
-            fireVictoryConfetti();
-            setTimeout(() => setShowVictoryModal(true), 800);
-          } else {
-            setLossLabel(res?.box?.label || 'Try Again');
-            setTimeout(() => setShowLossModal(true), 800);
+          const landingSlot = res?.animation?.landingSlot;
+          if (!Number.isInteger(landingSlot) || landingSlot < 0 || landingSlot >= activeGame.boxCount) {
+            setDropError('The game returned an invalid landing box. Please restart the game.');
+            return;
           }
+          setDropError(null);
+          setDropOutcome(res);
+          setDropTargetIndex(landingSlot);
+          setDropTrigger((current) => current + 1);
         },
         onError: (err: any) => {
-          console.error("Drop ball error:", err);
-          setLossLabel('Better luck next time!');
-          setTimeout(() => setShowLossModal(true), 800);
+          console.error('Drop ball error:', err);
+          const message = getGameRequestErrorMessage(
+            err,
+            'Unable to resolve this drop. Please try again.',
+          );
+          setDropError(typeof message === 'string' ? message : 'Unable to resolve this drop. Please try again.');
         }
       }
     );
-  }, [activeGame, currentSessionId, sessionId, playSound, fireVictoryConfetti, dropBall]);
+  }, [activeGame, currentSessionId, sessionId, dropBall, dropOutcome]);
+
+  const handlePlinkoLanded = useCallback(() => {
+    if (!dropOutcome) return;
+    const res = dropOutcome;
+    setDropOutcome(null);
+    setDropTargetIndex(null);
+
+    if (res?.isWin && res?.reward) {
+      setWonPrize({
+        title: res.reward.name,
+        value: res.reward.value || 'Custom Value',
+        type: res.reward.type?.toLowerCase() || 'voucher',
+        rarity: res.box?.rarity || 'rare',
+        details: res.box?.label || res.reward.name,
+        expiryDate: '30 days',
+        terms: 'Valid at storefront',
+      });
+      playSound('victory');
+      fireVictoryConfetti();
+      setTimeout(() => setShowVictoryModal(true), 800);
+    } else {
+      setLossLabel(res?.box?.label || 'Try Again');
+      setTimeout(() => setShowLossModal(true), 800);
+    }
+  }, [dropOutcome, playSound, fireVictoryConfetti]);
 
   const resetGame = () => {
     playSound('click');
@@ -931,26 +1090,85 @@ function ArcadeGamesPageContent() {
     setActiveGame(null);
     if (currentCampaign) {
       setTimeout(() => {
-        handleSelectGame(currentCampaign);
+        handleSelectGame(
+          currentCampaign,
+          currentCampaign.ledBy === 'Business' ? selectedBusinessId : undefined,
+        );
       }, 100);
     }
   };
 
   useEffect(() => {
-    let audio: HTMLAudioElement | null = null;
-    if (activeGame && soundEnabled) {
-      audio = new Audio('/Gravity_Play.mp3');
-      audio.loop = true;
-      audio.volume = 0.5;
-      audio.play().catch(e => console.log('Audio autoplay prevented:', e));
+    if (!activeGame || !soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch((error) => console.error('Unable to resume game music', error));
     }
-    return () => {
-      if (audio) {
-        audio.pause();
-        audio.src = '';
+
+    const musicBus = ctx.createGain();
+    const lowPass = ctx.createBiquadFilter();
+    const delay = ctx.createDelay(1);
+    const feedback = ctx.createGain();
+    const wet = ctx.createGain();
+    musicBus.gain.value = 0.24;
+    lowPass.type = 'lowpass';
+    lowPass.frequency.value = 900;
+    lowPass.Q.value = 0.4;
+    delay.delayTime.value = 0.38;
+    feedback.gain.value = 0.18;
+    wet.gain.value = 0.12;
+
+    musicBus.connect(lowPass);
+    lowPass.connect(ctx.destination);
+    lowPass.connect(delay);
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(wet);
+    wet.connect(ctx.destination);
+
+    let chordIndex = 0;
+    let nextChordAt = ctx.currentTime + 0.1;
+    const scheduleChord = (frequencies: readonly number[], startAt: number) => {
+      frequencies.forEach((frequency, index) => {
+        const oscillator = ctx.createOscillator();
+        const envelope = ctx.createGain();
+        oscillator.type = index === 0 ? 'sine' : 'triangle';
+        oscillator.frequency.setValueAtTime(frequency, startAt);
+        envelope.gain.setValueAtTime(0.0001, startAt);
+        envelope.gain.linearRampToValueAtTime(index === 0 ? 0.11 : 0.055, startAt + 0.7);
+        envelope.gain.setValueAtTime(index === 0 ? 0.11 : 0.055, startAt + 3.1);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, startAt + 4.3);
+        oscillator.connect(envelope);
+        envelope.connect(musicBus);
+        oscillator.start(startAt);
+        oscillator.stop(startAt + 4.35);
+      });
+    };
+
+    const scheduleAhead = () => {
+      while (nextChordAt < ctx.currentTime + 1) {
+        scheduleChord(GAME_MUSIC_CHORDS[chordIndex], nextChordAt);
+        nextChordAt += 4;
+        chordIndex = (chordIndex + 1) % GAME_MUSIC_CHORDS.length;
       }
     };
-  }, [activeGame, soundEnabled]);
+
+    scheduleAhead();
+    const scheduler = window.setInterval(scheduleAhead, 300);
+    return () => {
+      window.clearInterval(scheduler);
+      musicBus.gain.cancelScheduledValues(ctx.currentTime);
+      musicBus.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+      window.setTimeout(() => {
+        musicBus.disconnect();
+        lowPass.disconnect();
+        delay.disconnect();
+        feedback.disconnect();
+        wet.disconnect();
+      }, 700);
+    };
+  }, [activeGame, getAudioContext, soundEnabled]);
 
   const exitGame = () => {
     setActiveGame(null);
@@ -958,7 +1176,27 @@ function ArcadeGamesPageContent() {
     setCurrentSessionId(null);
     setShowVictoryModal(false);
     setShowLossModal(false);
+    if (publicGameSlug) router.replace('/customer/active-games');
   };
+
+  if (publicGameSlug && activeGamesQuery.isLoading) {
+    return <div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" /></div>;
+  }
+
+  if (publicGameSlug && (activeGamesQuery.isError || !activeGames.some((game) => game.slug === publicGameSlug))) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <p role="alert" className="text-sm font-bold text-stone-600">This game is unavailable or has ended.</p>
+        <button type="button" onClick={() => router.replace('/customer/active-games')} className="rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white">
+          Back to Active Games
+        </button>
+      </div>
+    );
+  }
+
+  if (publicGameSlug && !activeGame) {
+    return <div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" /></div>;
+  }
 
   if (!activeGame) {
     return (
@@ -998,15 +1236,69 @@ function ArcadeGamesPageContent() {
             <section>
               <div className="flex items-center gap-2 mb-4">
                 <Zap className="w-5 h-5 text-[#f97316]" />
-                <h2 className="text-lg font-display font-bold text-[#1a1a1a]">Available Reward Games</h2>
+                <h2 className="text-lg font-display font-bold text-[#1a1a1a]">Available Games</h2>
               </div>
-              {ACTIVE_CAMPAIGNS.length === 0 ? (
+              {activeGamesQuery.isLoading ? (
+                <div className="flex items-center justify-center rounded-3xl border border-[#eee] bg-white p-12">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                </div>
+              ) : activeGamesQuery.isError ? (
+                <div role="alert" className="rounded-3xl border border-red-100 bg-white p-8 text-center text-sm text-red-600">
+                  Could not load active games. Please try again later.
+                </div>
+              ) : activeGames.length > 0 ? (
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {activeGames.map((game) => (
+                    <button
+                      key={game.id}
+                      type="button"
+                      onClick={() => router.push(`/customer/active-games?game=${encodeURIComponent(game.slug)}`)}
+                      className="group flex h-full flex-col rounded-3xl border border-[#eee] bg-white p-6 text-left shadow-sm transition-all hover:border-[#f97316] hover:shadow-md"
+                    >
+                      <div className="mb-4 flex w-full items-start justify-between">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 transition-colors group-hover:bg-[#f97316]">
+                          <Gamepad2 className="h-6 w-6 text-[#f97316] transition-colors group-hover:text-white" />
+                        </div>
+                        <span className="rounded-full bg-stone-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#888]">
+                          {game.ledBy}-led
+                        </span>
+                      </div>
+                      <h3 className="mb-1 w-full truncate text-xl font-display font-bold text-[#1a1a1a]">{game.name}</h3>
+                      <p className="mb-6 line-clamp-2 w-full flex-grow text-sm text-[#888]">
+                        {game.description || 'Play for a chance to win a reward.'}
+                      </p>
+                      <div className="flex w-full items-center justify-between border-t border-[#eee] pt-4">
+                        <div className="flex items-center gap-2">
+                          <Gift className="h-4 w-4 text-[#f97316]" />
+                          <span className="text-xs font-bold uppercase tracking-widest text-[#f97316]">{game.boxCount} Boxes</span>
+                        </div>
+                        <span className="flex items-center gap-1 text-[#888] transition-colors group-hover:text-[#f97316]">
+                          <span className="text-xs font-bold uppercase tracking-wider">Play Now</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </span>
+                      </div>
+                      {game.ledBy === 'Business' && (
+                        <span className="mt-3 text-left text-[10px] font-semibold text-stone-400">
+                          {game.businesses.length} participating {game.businesses.length === 1 ? 'business' : 'businesses'}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              ) : ACTIVE_CAMPAIGNS.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-12 bg-white rounded-3xl border border-dashed border-[#eee] text-center">
                   <Gamepad2 className="w-12 h-12 text-[#ccc] mb-3" />
-                  <h3 className="text-lg font-bold text-[#888] mb-1">No active campaigns</h3>
-                  <p className="text-sm text-[#aaa]">There are no reward campaigns available to play right now. Check back later!</p>
+                  <h3 className="text-lg font-bold text-[#888] mb-1">No active games</h3>
+                  <p className="text-sm text-[#aaa]">There are no published games available to play right now. Check back later!</p>
                 </div>
-              ) : (
+              ) : null}
+            </section>
+            {ACTIVE_CAMPAIGNS.length > 0 && (
+              <section>
+                <div className="mb-4 flex items-center gap-2">
+                  <Gift className="h-5 w-5 text-[#f97316]" />
+                  <h2 className="text-lg font-display font-bold text-[#1a1a1a]">Reward Campaigns</h2>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {ACTIVE_CAMPAIGNS.map(game => {
                     const Icon = THEMES[game.theme as keyof typeof THEMES]?.icon || Store;
@@ -1046,8 +1338,8 @@ function ArcadeGamesPageContent() {
                     );
                   })}
                 </div>
-              )}
-            </section>
+              </section>
+            )}
           </div>
         </div>
       </>
@@ -1102,15 +1394,74 @@ function ArcadeGamesPageContent() {
         </button>
       </header>
 
+      {activeGame.ledBy === 'Business' && !hasGameSession && (
+        <section className="relative z-10 mx-4 mt-4 flex flex-col gap-3 rounded-2xl border border-orange-200 bg-white/90 p-4 shadow-sm sm:flex-row sm:items-end">
+          <label className="flex-1">
+            <span className="mb-2 block text-xs font-black uppercase tracking-wider text-stone-500">Choose a participating business</span>
+            <select
+              value={selectedBusinessId}
+              onChange={(event) => setSelectedBusinessId(event.target.value)}
+              className="w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold text-stone-700"
+            >
+              <option value="">Select a business</option>
+              {activeGame.businesses?.map((business) => (
+                <option key={business.id} value={business.id}>
+                  {business.name}{business.cities[0] ? ` · ${business.cities[0]}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {activeGameEligibility.data?.limits?.weekly && (
+            <p className="text-xs font-semibold text-stone-500">
+              Weekly plays: {activeGameEligibility.data.limits.weekly.used}/{activeGameEligibility.data.limits.weekly.max}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={startActiveGame}
+            disabled={!selectedBusinessId || playGame.isPending || activeGameEligibility.isLoading || activeGameEligibility.data?.eligible === false}
+            className="rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {playGame.isPending
+              ? 'Starting…'
+              : activeGameEligibility.data?.eligible === false
+                ? 'Weekly limit reached'
+                : 'Start game'}
+          </button>
+        </section>
+      )}
+
+      {activeGame.gameId && activeGame.ledBy === 'Platform' && !hasGameSession && (
+        <section className="relative z-10 mx-4 mt-4 flex flex-col items-center justify-center gap-3 rounded-2xl border border-orange-200 bg-white/90 p-4 shadow-sm sm:flex-row">
+          {activeGameEligibility.data?.limits?.weekly && (
+            <p className="text-xs font-semibold text-stone-500">
+              Weekly plays: {activeGameEligibility.data.limits.weekly.used}/{activeGameEligibility.data.limits.weekly.max}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={startActiveGame}
+            disabled={playGame.isPending || activeGameEligibility.isLoading || activeGameEligibility.data?.eligible === false}
+            className="rounded-xl bg-orange-500 px-8 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {playGame.isPending
+              ? 'Starting…'
+              : activeGameEligibility.data?.eligible === false
+                ? 'Weekly limit reached'
+                : 'Start ball drop'}
+          </button>
+        </section>
+      )}
+
       {/* ── ACTION BAR — Vivid CTA Light ── */}
       <div className="relative z-10 flex items-center justify-between px-4 md:px-8 py-2.5 bg-gradient-to-r from-orange-100/80 via-amber-100/60 to-orange-100/80 border-b border-orange-200/50 backdrop-blur-md">
         <h2 className="text-xs md:text-sm font-black text-orange-900 tracking-[0.2em] uppercase">
           🎰 Win Amazing Rewards
         </h2>
         <button
-          onClick={() => setDropTrigger(d => d + 1)}
-          disabled={plinkoState !== 'sweeping' || !currentSessionId || playGame.isPending || !!eligibilityError}
-          className={`relative group px-5 md:px-8 py-2 md:py-2.5 rounded-full font-black text-sm md:text-base tracking-wider transition-all duration-300 ${plinkoState === 'sweeping' && currentSessionId && !playGame.isPending && !eligibilityError
+          onClick={requestDrop}
+          disabled={plinkoState !== 'sweeping' || !hasGameSession || playGame.isPending || dropBall.isPending || !!dropOutcome || !!eligibilityError}
+          className={`relative group px-5 md:px-8 py-2 md:py-2.5 rounded-full font-black text-sm md:text-base tracking-wider transition-all duration-300 ${plinkoState === 'sweeping' && hasGameSession && !playGame.isPending && !dropBall.isPending && !dropOutcome && !eligibilityError
               ? 'bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 text-white shadow-[0_4px_20px_rgba(249,115,22,0.4)] cursor-pointer hover:scale-105 active:scale-95 hover:shadow-[0_6px_25px_rgba(249,115,22,0.5)]'
               : 'bg-stone-200 text-stone-400 shadow-none cursor-not-allowed'
             }`}
@@ -1119,9 +1470,14 @@ function ArcadeGamesPageContent() {
           {plinkoState === 'sweeping' && (
             <div className="absolute inset-0 rounded-full border-2 border-orange-300/40 animate-ping pointer-events-none" />
           )}
-          STOP COIN!
+          {dropBall.isPending ? 'RESOLVING...' : 'STOP COIN!'}
         </button>
       </div>
+      {dropError && (
+        <p role="alert" className="relative z-10 mx-4 mt-2 rounded-lg bg-red-50 px-3 py-2 text-center text-xs font-semibold text-red-700">
+          {dropError}
+        </p>
+      )}
 
       {/* ── GAME AREA ── */}
       <div className="flex-1 relative z-10 flex flex-col md:flex-row px-2 md:px-4 py-3 md:py-4 gap-3 md:gap-4 min-h-[550px] md:min-h-[600px] lg:min-h-[700px]">
@@ -1177,7 +1533,9 @@ function ArcadeGamesPageContent() {
               <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
                 <Clock size={32} />
               </div>
-              <h3 className="text-xl font-black text-stone-900 uppercase tracking-widest mb-3">Daily Limit Reached</h3>
+              <h3 className="text-xl font-black text-stone-900 uppercase tracking-widest mb-3">
+                {/limit reached/i.test(eligibilityError) ? 'Weekly Play Limit Reached' : 'Unable to Start Game'}
+              </h3>
               <p className="text-stone-600 text-sm leading-relaxed mb-6">
                 {eligibilityError}
               </p>
@@ -1191,9 +1549,11 @@ function ArcadeGamesPageContent() {
           ) : (
             <ArcadePlinkoBoard
               activeGame={activeGame}
-              onWin={handlePlinkoWin}
+              onLanded={handlePlinkoLanded}
               playSound={playSound}
               dropTrigger={dropTrigger}
+              targetBoxIndex={dropTargetIndex}
+              physicsConfig={physicsConfig}
               onStateChange={setPlinkoState}
             />
           )}
@@ -1220,6 +1580,9 @@ function ArcadeGamesPageContent() {
                   </motion.div>
                 ))}
               </AnimatePresence>
+              {activityFeed.length === 0 && (
+                <p className="text-[9px] text-stone-400 text-center py-6 font-bold uppercase tracking-wider">No recent winners</p>
+              )}
             </div>
           </div>
         </div>
@@ -1237,10 +1600,6 @@ function ArcadeGamesPageContent() {
             <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider">Fair & Verified</span>
           </div>
         </div>
-        <button className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-red-500 rounded-full py-1.5 px-4 shadow-lg shadow-orange-500/20 hover:scale-105 transition-transform text-white text-[10px] font-black uppercase tracking-wider border border-orange-400/20">
-          <Trophy size={14} />
-          Leaderboard
-        </button>
       </footer>
       <AnimatePresence>
         {showVictoryModal && wonPrize && (
@@ -1335,7 +1694,7 @@ function ArcadeGamesPageContent() {
                       const targetSessionId = currentSessionId || sessionId || 'simulated-' + Date.now();
                       claimMutation.mutate(
                         { sessionId: targetSessionId },
-                        { onSuccess: () => router.push('/customer/wallet'), onError: () => alert('Failed to claim reward') },
+                        { onSuccess: () => router.push('/customer/my-rewards'), onError: () => alert('Failed to claim reward') },
                       );
                     }}
                     disabled={claimMutation.isPending}
@@ -1353,7 +1712,7 @@ function ArcadeGamesPageContent() {
                         { sessionId: targetSessionId },
                         {
                           onSuccess: () => {
-                            alert('Reward saved to your wallet!');
+                            alert('Reward saved to your rewards!');
                             resetGame();
                           },
                           onError: (err: any) => {

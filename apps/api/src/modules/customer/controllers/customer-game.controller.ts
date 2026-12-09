@@ -7,6 +7,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { CustomerGameStartDto } from '../dto/customer-game-start.dto';
 import { CustomerGameDropDto } from '../dto/customer-game-drop.dto';
 import { CustomerGameClaimDto } from '../dto/customer-game-claim.dto';
+import { CustomerGameCtaClickDto } from '../dto/customer-game-cta-click.dto';
 
 @ApiTags('Customer - Game')
 @ApiBearerAuth()
@@ -18,13 +19,12 @@ export class CustomerGameController {
   @Get('eligibility')
   @ApiOperation({ summary: 'Check customer eligibility to play' })
   @ApiQuery({ name: 'gameId', required: false })
-  @ApiQuery({ name: 'campaignId', required: false })
   checkEligibility(
     @CurrentUser('id') customerId: string,
     @Query('gameId') gameId?: string,
-    @Query('campaignId') campaignId?: string,
+    @Query('businessId') businessId?: string,
   ) {
-    return this.customerGameService.checkEligibility(customerId, gameId, campaignId);
+    return this.customerGameService.checkEligibility(customerId, gameId, businessId);
   }
 
   @Post('play')
@@ -37,6 +37,12 @@ export class CustomerGameController {
   @ApiOperation({ summary: 'Process ball drop result' })
   processDrop(@CurrentUser('id') customerId: string, @Body() dto: CustomerGameDropDto) {
     return this.customerGameService.processDrop(customerId, dto);
+  }
+
+  @Post('cta-click')
+  @ApiOperation({ summary: 'Record a click on the reward CTA for a completed game' })
+  trackCtaClick(@CurrentUser('id') customerId: string, @Body() dto: CustomerGameCtaClickDto) {
+    return this.customerGameService.trackRewardCtaClick(customerId, dto.sessionId);
   }
 
   @Post('claim')

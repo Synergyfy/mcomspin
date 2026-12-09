@@ -5,7 +5,6 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { CustomerAuthController } from './controllers/customer-auth.controller';
 import { CustomerDashboardController } from './controllers/customer-dashboard.controller';
 import { CustomerDiscoverController } from './controllers/customer-discover.controller';
-import { CustomerCampaignsController } from './controllers/customer-campaigns.controller';
 import { CustomerGameController } from './controllers/customer-game.controller';
 import { CustomerRewardsController } from './controllers/customer-rewards.controller';
 import { CustomerBusinessesController } from './controllers/customer-businesses.controller';
@@ -21,7 +20,6 @@ import { CustomerPromotionsController } from './controllers/customer-promotions.
 import { CustomerAuthService } from './services/customer-auth.service';
 import { CustomerDashboardService } from './services/customer-dashboard.service';
 import { CustomerDiscoverService } from './services/customer-discover.service';
-import { CustomerCampaignsService } from './services/customer-campaigns.service';
 import { CustomerGameService } from './services/customer-game.service';
 import { CustomerRewardsService } from './services/customer-rewards.service';
 import { CustomerBusinessesService } from './services/customer-businesses.service';
@@ -51,7 +49,6 @@ import { CustomerGuard } from './guards/customer.guard';
     CustomerAuthController,
     CustomerDashboardController,
     CustomerDiscoverController,
-    CustomerCampaignsController,
     CustomerGameController,
     CustomerRewardsController,
     CustomerBusinessesController,
@@ -69,7 +66,6 @@ import { CustomerGuard } from './guards/customer.guard';
     CustomerAuthService,
     CustomerDashboardService,
     CustomerDiscoverService,
-    CustomerCampaignsService,
     CustomerGameService,
     CustomerRewardsService,
     CustomerBusinessesService,

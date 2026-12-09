@@ -10,10 +10,20 @@ export class CustomerGameStartDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  campaignId?: string;
+  configId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  configId?: string;
+  businessId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  qrCodeId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  attributionSource?: string;
 }

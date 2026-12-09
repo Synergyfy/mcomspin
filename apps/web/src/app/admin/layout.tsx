@@ -9,7 +9,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AuthProxy allowedRoles={['SuperAdmin', 'BoroughAdmin']}>
+    <AuthProxy allowedRoles={['SuperAdmin']} signInPath="/admin-sign-in">
       {children}
     </AuthProxy>
   );

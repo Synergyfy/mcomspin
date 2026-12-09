@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AdminDashboardController } from './controllers/admin-dashboard.controller';
 import { AdminGamesController } from './controllers/admin-games.controller';
-import { AdminCampaignsController } from './controllers/admin-campaigns.controller';
 import { AdminRewardsController } from './controllers/admin-rewards.controller';
 import { AdminBusinessesController } from './controllers/admin-businesses.controller';
 import { AdminCustomersController } from './controllers/admin-customers.controller';
@@ -12,7 +11,6 @@ import { AdminAnalyticsController } from './controllers/admin-analytics.controll
 import { AdminSettingsController } from './controllers/admin-settings.controller';
 import { AdminDashboardService } from './services/admin-dashboard.service';
 import { AdminGamesService } from './services/admin-games.service';
-import { AdminCampaignsService } from './services/admin-campaigns.service';
 import { AdminRewardsService } from './services/admin-rewards.service';
 import { AdminBusinessesService } from './services/admin-businesses.service';
 import { AdminCustomersService } from './services/admin-customers.service';
@@ -27,7 +25,6 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
   controllers: [
     AdminDashboardController,
     AdminGamesController,
-    AdminCampaignsController,
     AdminRewardsController,
     AdminBusinessesController,
     AdminCustomersController,
@@ -39,7 +36,6 @@ import { SuperAdminGuard } from './guards/super-admin.guard';
   providers: [
     AdminDashboardService,
     AdminGamesService,
-    AdminCampaignsService,
     AdminRewardsService,
     AdminBusinessesService,
     AdminCustomersService,

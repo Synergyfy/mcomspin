@@ -177,7 +177,7 @@ export class BusinessSalesSettingsService {
       data: {
         userId: business.ownerId,
         type: 'Promotional',
-        channel: dto.channels[0] || 'InApp',
+        channel: dto.channels?.[0] || 'InApp',
         title: dto.title,
         body: dto.message,
         data: { businessId, businessName: business.name, campaignId: dto.campaignId, ...dto.metadata },

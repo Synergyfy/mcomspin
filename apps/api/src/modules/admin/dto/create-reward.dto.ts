@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEnum, IsDecimal, IsBoolean, IsObject, IsNumber, Min } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsDecimal, IsBoolean, IsObject, IsNumber, Min, IsUrl } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RewardType } from '@prisma/client';
 
@@ -16,10 +16,9 @@ export class CreateRewardDto {
   @IsEnum(RewardType)
   type: RewardType;
 
-  @ApiPropertyOptional()
-  @IsOptional()
+  @ApiProperty()
   @IsDecimal()
-  value?: string;
+  value: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -30,6 +29,21 @@ export class CreateRewardDto {
   @IsOptional()
   @IsString()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Coupon or voucher code provided with this reward.' })
+  @IsOptional()
+  @IsString()
+  couponCode?: string;
+
+  @ApiPropertyOptional({ description: 'Affiliate link customers can use with this coupon.' })
+  @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  affiliateLink?: string;
+
+  @ApiPropertyOptional({ description: 'Label shown on the call to action button that follows the link.' })
+  @IsOptional()
+  @IsString()
+  ctaLabel?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -39,7 +39,10 @@ export class MallMarketingService {
     const { page = 1, limit = 20 } = query;
     const [items, total] = await Promise.all([
       this.prisma.qLink.findMany({
-        include: { _count: { select: { scans: true } }, business: { select: { name: true } } },
+        include: {
+          _count: { select: { scans: true } },
+          business: { select: { name: true } },
+        },
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'desc' },
@@ -49,8 +52,18 @@ export class MallMarketingService {
     return { data: items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
-  async createQlink(dto: { name: string; type: string; businessId: string; destinationUrl?: string }) {
-    const code = crypto.randomBytes(4).toString('hex');
+  async createQlink(dto: {
+    name: string;
+    type: string;
+    businessId: string;
+    destinationUrl?: string;
+    code?: string;
+    startsAt?: string;
+    endsAt?: string;
+    maxScans?: number;
+  }) {
+    const code = dto.code?.trim() || crypto.randomBytes(4).toString('hex');
+
     return this.prisma.qLink.create({
       data: {
         businessId: dto.businessId,
@@ -58,6 +71,9 @@ export class MallMarketingService {
         code,
         label: dto.name,
         targetUrl: dto.destinationUrl,
+        startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined,
+        endsAt: dto.endsAt ? new Date(dto.endsAt) : undefined,
+        maxScans: dto.maxScans ?? undefined,
       },
     });
   }

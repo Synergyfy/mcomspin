@@ -19,6 +19,8 @@ export const adminKeys = {
   },
   analytics: ['admin', 'analytics'] as const,
   games: ['admin', 'games'] as const,
+  gameDetail: (id: string) => ['admin', 'games', 'detail', id] as const,
+  gameCities: ['admin', 'games', 'cities'] as const,
   rewards: {
     all: ['admin', 'rewards'] as const,
     detail: (id: string) => ['admin', 'rewards', id] as const,
@@ -26,6 +28,11 @@ export const adminKeys = {
   redemptions: ['admin', 'redemptions'] as const,
   partners: ['admin', 'partners'] as const,
   settings: ['admin', 'settings'] as const,
+  rotators: {
+    all: ['admin', 'rotators'] as const,
+    analytics: (id: string) => ['admin', 'rotators', id, 'analytics'] as const,
+  },
+  qlinks: ['admin', 'qlinks'] as const,
 };
 
 /* ─── Dashboard ─── */
@@ -162,11 +169,47 @@ export function useAdminAnalytics() {
 
 /* ─── Games ─── */
 
-export function useAdminGames() {
+export function useAdminGames(params?: {
+  search?: string;
+  status?: string;
+  ledBy?: string;
+  type?: string;
+}) {
   return useQuery({
-    queryKey: adminKeys.games,
+    queryKey: [...adminKeys.games, params ?? {}],
     queryFn: () =>
-      api.get('/admin/games').then((r) => r.data.data ?? r.data),
+      api
+        .get('/admin/games', { params })
+        .then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useAdminGame(id: string) {
+  return useQuery({
+    queryKey: adminKeys.gameDetail(id),
+    queryFn: () =>
+      api.get(`/admin/games/${id}`).then((r) => r.data.data ?? r.data),
+    enabled: !!id,
+  });
+}
+
+export function useAdminGameCities() {
+  return useQuery({
+    queryKey: adminKeys.gameCities,
+    queryFn: () =>
+      api.get('/admin/games/locations/cities').then((r) => r.data.data ?? r.data),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useCreateAdminGame() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.post('/admin/games', payload).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.games });
+    },
   });
 }
 
@@ -175,6 +218,20 @@ export function useUpdateAdminGame() {
   return useMutation({
     mutationFn: ({ id, ...payload }: { id: string } & Record<string, unknown>) =>
       api.put(`/admin/games/${id}`, payload).then((r) => r.data),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.games });
+      queryClient.invalidateQueries({
+        queryKey: adminKeys.gameDetail(variables.id),
+      });
+    },
+  });
+}
+
+export function useUpdateAdminGameStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      api.patch(`/admin/games/${id}/status`, { status }).then((r) => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminKeys.games });
     },
@@ -287,8 +344,67 @@ export function useUpdateAdminPartner() {
   });
 }
 
-/* ─── Settings ─── */
+/* ─── MCOMLinks Rotators / QLinks ─── */
 
+export function useAdminRotators() {
+  return useQuery({
+    queryKey: adminKeys.rotators.all,
+    queryFn: () =>
+      api.get('/admin/mall/rotators', { params: { limit: 100 } }).then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useAdminRotatorAnalytics(id?: string) {
+  return useQuery({
+    queryKey: adminKeys.rotators.analytics(id ?? ''),
+    queryFn: () =>
+      api.get(`/admin/mall/rotators/${id}/analytics`).then((r) => r.data.data ?? r.data),
+    enabled: !!id,
+  });
+}
+
+export function useCreateAdminRotator() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.post('/admin/mall/rotators', payload).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.rotators.all });
+    },
+  });
+}
+
+export function useUpdateAdminRotator() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }: { id: string } & Record<string, unknown>) =>
+      api.put(`/admin/mall/rotators/${id}`, payload).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.rotators.all });
+    },
+  });
+}
+
+export function useAdminQlinks() {
+  return useQuery({
+    queryKey: adminKeys.qlinks,
+    queryFn: () =>
+      api.get('/admin/mall/qlinks', { params: { limit: 100 } }).then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useCreateAdminQlink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.post('/admin/mall/qlinks', payload).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminKeys.qlinks });
+    },
+  });
+}
+
+/* ─── Settings ─── */
 export function useAdminSettings() {
   return useQuery({
     queryKey: adminKeys.settings,

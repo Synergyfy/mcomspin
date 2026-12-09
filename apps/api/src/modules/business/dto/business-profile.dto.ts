@@ -15,6 +15,11 @@ export class UpdateBusinessProfileDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  industry?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   shortDescription?: string;
 
   @ApiPropertyOptional()

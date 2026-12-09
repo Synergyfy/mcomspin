@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Body, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Put, Body, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { BusinessOwnerGuard } from '../guards/business-owner.guard';
@@ -21,6 +21,6 @@ export class BusinessGameController {
   @Put()
   @ApiOperation({ summary: 'Update game configuration' })
   updateConfig(@Req() req: any, @Body() dto: UpdateGameConfigDto) {
-    return this.businessGameService.updateConfig(req.businessId, dto);
+    throw new ForbiddenException('Game rules are controlled by Admin. Businesses can only view assigned games/campaigns.');
   }
 }

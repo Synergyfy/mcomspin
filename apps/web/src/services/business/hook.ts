@@ -7,21 +7,21 @@ export const businessKeys = {
   profile: ['business', 'profile'] as const,
   billing: ['business', 'billing'] as const,
   locations: ['business', 'locations'] as const,
-  staff: ['business', 'staff'] as const,
   customers: {
     all: ['business', 'customers'] as const,
     detail: (id: string) => ['business', 'customers', id] as const,
   },
-  campaigns: {
-    all: ['business', 'campaigns'] as const,
-    detail: (id: string) => ['business', 'campaigns', id] as const,
-  },
   rewards: {
     all: ['business', 'rewards'] as const,
+    stats: ['business', 'rewards', 'stats'] as const,
     detail: (id: string) => ['business', 'rewards', id] as const,
   },
   redemptions: ['business', 'redemptions'] as const,
+  notifications: ['business', 'notifications'] as const,
+  notificationPreferences: ['business', 'notification-preferences'] as const,
+  security: ['business', 'security'] as const,
   game: ['business', 'game'] as const,
+  gameParticipations: ['business', 'game-participations'] as const,
   analytics: ['business', 'analytics'] as const,
   localMall: {
     highStreet: ['business', 'local-mall', 'high-street'] as const,
@@ -122,49 +122,6 @@ export function useDeleteLocation() {
   });
 }
 
-/* ─── Staff ─── */
-
-export function useStaff() {
-  return useQuery({
-    queryKey: businessKeys.staff,
-    queryFn: () =>
-      api.get('/business/staff').then((r) => r.data.data ?? r.data),
-  });
-}
-
-export function useInviteStaff() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      api.post('/business/staff', payload).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.staff });
-    },
-  });
-}
-
-export function useUpdateStaff() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...payload }: { id: string } & Record<string, unknown>) =>
-      api.put(`/business/staff/${id}`, payload).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.staff });
-    },
-  });
-}
-
-export function useRemoveStaff() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      api.delete(`/business/staff/${id}`).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.staff });
-    },
-  });
-}
-
 /* ─── Customers ─── */
 
 export function useBusinessCustomers() {
@@ -189,65 +146,28 @@ export function useBusinessCustomer(id: string) {
   });
 }
 
-/* ─── Campaigns ─── */
-
-export function useBusinessCampaigns() {
-  return useQuery({
-    queryKey: businessKeys.campaigns.all,
-    queryFn: () =>
-      api.get('/business/campaigns').then((r) => r.data.data ?? r.data),
-  });
-}
-
-export function useBusinessCampaign(id: string) {
-  return useQuery({
-    queryKey: businessKeys.campaigns.detail(id),
-    queryFn: () =>
-      api.get(`/business/campaigns/${id}`).then((r) => r.data.data ?? r.data),
-    enabled: !!id,
-  });
-}
-
-export function useCreateBusinessCampaign() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      api.post('/business/campaigns', payload).then((r) => r.data.data ?? r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.campaigns.all });
-    },
-  });
-}
-
-export function useUpdateBusinessCampaign() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...payload }: { id: string } & Record<string, unknown>) =>
-      api.put(`/business/campaigns/${id}`, payload).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.campaigns.all });
-    },
-  });
-}
-
-export function useDeleteBusinessCampaign() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      api.delete(`/business/campaigns/${id}`).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: businessKeys.campaigns.all });
-    },
-  });
-}
-
 /* ─── Rewards ─── */
+
+export interface BusinessRewardStats {
+  visibleAssets: number;
+  pausedRewards: number;
+  totalInventory: number;
+  expiringSoon: number | null;
+}
 
 export function useBusinessRewards() {
   return useQuery({
     queryKey: businessKeys.rewards.all,
     queryFn: () =>
       api.get('/business/rewards').then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useBusinessRewardStats() {
+  return useQuery<BusinessRewardStats>({
+    queryKey: businessKeys.rewards.stats,
+    queryFn: () =>
+      api.get('/business/rewards/stats').then((r) => r.data.data ?? r.data),
   });
 }
 
@@ -346,6 +266,36 @@ export function useUpdateBusinessGame() {
   });
 }
 
+export function useEligibleBusinessGames() {
+  return useQuery({
+    queryKey: businessKeys.gameParticipations,
+    queryFn: () =>
+      api.get('/dashboard/sales/gamification').then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useSaveBusinessGameRewards() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ gameId, rewards }: { gameId: string; rewards: { gameBoxId: string; rewardId: string }[] }) =>
+      api.put(`/dashboard/sales/gamification/${gameId}/rewards`, { rewards }).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.gameParticipations });
+    },
+  });
+}
+
+export function useUpdateBusinessGameParticipation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ gameId, status }: { gameId: string; status: 'Active' | 'Inactive' }) =>
+      api.patch(`/dashboard/sales/gamification/${gameId}/status`, { status }).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.gameParticipations });
+    },
+  });
+}
+
 /* ─── Analytics ─── */
 
 export function useBusinessAnalytics() {
@@ -359,9 +309,87 @@ export function useBusinessAnalytics() {
 /* ─── Notifications ─── */
 
 export function useSendBusinessNotification() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       api.post('/business/notifications/send', payload).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.notifications });
+    },
+  });
+}
+
+export function useBusinessNotifications() {
+  return useQuery({
+    queryKey: businessKeys.notifications,
+    queryFn: () =>
+      api.get('/notifications', { params: { limit: 50 } }).then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useMarkBusinessNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notificationId: string) =>
+      api.put(`/notifications/${notificationId}/read`).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.notifications });
+    },
+  });
+}
+
+export function useMarkAllBusinessNotificationsRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.put('/notifications/read-all').then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.notifications });
+    },
+  });
+}
+
+export function useBusinessNotificationPreferences() {
+  return useQuery({
+    queryKey: businessKeys.notificationPreferences,
+    queryFn: () =>
+      api.get('/business/settings/notifications').then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useUpdateBusinessNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preferences: Array<{ channel: string; type: string; enabled: boolean }>) =>
+      api.put('/business/settings/notifications', { preferences }).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.notificationPreferences });
+    },
+  });
+}
+
+export function useBusinessSecurity() {
+  return useQuery({
+    queryKey: businessKeys.security,
+    queryFn: () =>
+      api.get('/business/settings/account/security').then((r) => r.data.data ?? r.data),
+  });
+}
+
+export function useUpdateBusinessPassword() {
+  return useMutation({
+    mutationFn: (payload: { currentPassword: string; newPassword: string }) =>
+      api.put('/business/settings/account/password', payload).then((r) => r.data),
+  });
+}
+
+export function useLogoutBusinessDevices() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post('/business/settings/account/logout-devices').then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: businessKeys.security });
+    },
   });
 }
 

@@ -20,7 +20,7 @@ export class BusinessPromotionsService {
     }
 
     const now = new Date();
-    const [activePromotions, activeEvents, activeCampaigns, totalRedemptions, totalPlays] =
+    const [activePromotions, activeEvents, totalRedemptions, totalPlays] =
       await Promise.all([
         this.prisma.promotion.count({
           where: { businessId, status: 'Active', startDate: { lte: now }, endDate: { gte: now } },
@@ -31,9 +31,6 @@ export class BusinessPromotionsService {
             organizerId: businessId,
             organizerType: 'business',
           },
-        }),
-        this.prisma.campaign.count({
-          where: { status: 'Active', businesses: { some: { businessId } } },
         }),
         this.prisma.promotionRedemption.count({
           where: { promotion: { businessId } },
@@ -49,7 +46,7 @@ export class BusinessPromotionsService {
     const result = {
       activePromotions,
       activeEvents,
-      activeCampaigns,
+      activeCampaigns: 0,
       totalRedemptions,
       totalPlays,
       qrCount,

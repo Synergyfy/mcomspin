@@ -1,9 +1,8 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
-import { CampaignType, PartnershipStatus } from '@prisma/client';
+import { PartnershipStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreatePartnershipRequestDto } from '../dto/create-partnership-request.dto';
 import { UpdatePartnershipDto } from '../dto/update-partnership.dto';
-import { CreateSharedCampaignDto } from '../dto/create-shared-campaign.dto';
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto';
 import { CreateVisibilityBoostDto, BoostDuration } from '../dto/create-visibility-boost.dto';
 import { ActivateBusinessDto } from '../dto/activate-business.dto';
@@ -40,16 +39,8 @@ export class BusinessLocalMallService {
       },
     });
 
-    const activity = await this.prisma.campaign.findMany({
-      where: {
-        status: 'Active',
-        targets: { some: { boroughId: highStreet.boroughId } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
 
-    return { highStreet, businesses, activity, totalBusinesses: businesses.length };
+    return { highStreet, businesses, activity: [], totalBusinesses: businesses.length };
   }
 
   async getMap(businessId: string) {
@@ -234,71 +225,6 @@ export class BusinessLocalMallService {
     });
   }
 
-  async getSharedCampaigns(businessId: string) {
-    return this.prisma.sharedCampaign.findMany({
-      where: {
-        partnership: {
-          OR: [{ initiatorId: businessId }, { partnerId: businessId }],
-          deletedAt: null,
-        },
-      },
-      include: {
-        campaign: true,
-        partnership: {
-          select: { id: true, initiatorId: true, partnerId: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async createSharedCampaign(businessId: string, dto: CreateSharedCampaignDto) {
-    const partnership = await this.prisma.partnership.findFirst({
-      where: {
-        OR: [
-          { initiatorId: businessId, partnerId: dto.partnerBusinessId },
-          { initiatorId: dto.partnerBusinessId, partnerId: businessId },
-        ],
-        status: PartnershipStatus.Active,
-        deletedAt: null,
-      },
-    });
-    if (!partnership) throw new BadRequestException('No active partnership with this business');
-
-    return this.prisma.$transaction(async (tx) => {
-      const campaign = await tx.campaign.create({
-        data: {
-          name: dto.name,
-          description: dto.description,
-          type: CampaignType.SharedPartnership,
-          status: 'Draft',
-          startDate: new Date(dto.startDate),
-          endDate: new Date(dto.endDate),
-          metadata: dto.offerDetails,
-          businesses: {
-            create: [
-              { businessId },
-              { businessId: dto.partnerBusinessId },
-            ],
-          },
-        },
-      });
-
-      await tx.sharedCampaign.create({
-        data: {
-          campaignId: campaign.id,
-          partnershipId: partnership.id,
-          contribution: dto.contribution,
-        },
-      });
-
-      return tx.campaign.findUnique({
-        where: { id: campaign.id },
-        include: { businesses: true },
-      });
-    });
-  }
-
   async getVisibility(businessId: string) {
     const [score, boosts] = await Promise.all([
       this.prisma.visibilityScore.findUnique({ where: { businessId } }),
@@ -427,15 +353,13 @@ export class BusinessLocalMallService {
       },
     });
 
-    const clustersWithCount = await Promise.all(
-      clusters.map(async (c) => {
-        const businessCount = await this.prisma.storefrontCluster.count({
-          where: { id: c.id, locations: { some: { businessId: { not: null } } } },
-        });
-        const { _count, ...rest } = c;
-        return { ...rest, businessCount };
-      }),
-    );
+    const clustersWithCount = clusters.map((cluster) => {
+      const { _count, ...rest } = cluster;
+      return {
+        ...rest,
+        businessCount: _count?.locations ?? 0,
+      };
+    });
 
     return { clusters: clustersWithCount };
   }
