@@ -65,6 +65,7 @@ export class AdminGamesService {
 
   async create(dto: CreateGameDto) {
     this.assertBoxesValid(dto.boxes, dto.fallMode);
+    this.assertBusinessRewardBox(dto.boxes, dto.ledBy);
 
     const status = dto.status ?? GameStatus.Draft;
     if (status === GameStatus.Active) {
@@ -134,7 +135,10 @@ export class AdminGamesService {
       throw new BadRequestException('Pause the game by saving it as Draft or Inactive before changing its rules');
     }
 
-    if (dto.boxes) this.assertBoxesValid(dto.boxes, dto.fallMode ?? game.fallMode);
+    if (dto.boxes) {
+      this.assertBoxesValid(dto.boxes, dto.fallMode ?? game.fallMode);
+      this.assertBusinessRewardBox(dto.boxes, dto.ledBy ?? game.ledBy);
+    }
 
     if (dto.status === GameStatus.Active || (dto.boxes && game.status === GameStatus.Active)) {
       await this.assertActivatable(id, dto.boxes, dto.ledBy ?? game.ledBy, dto.fallMode ?? game.fallMode);
@@ -283,6 +287,7 @@ export class AdminGamesService {
     if (boxes.length === 0) {
       throw new BadRequestException('A game needs at least one reward box before activation');
     }
+    this.assertBusinessRewardBox(boxes, ledBy);
     const totalWeight = boxes.reduce((sum, box) => sum + (box.weight ?? 0), 0);
     if (fallMode === 'random' && totalWeight <= 0) {
       throw new BadRequestException('Total box weight must be greater than zero');
@@ -300,6 +305,17 @@ export class AdminGamesService {
       if (activeRewards.length !== rewardIds.length) {
         throw new BadRequestException('Choose active rewards that have not been deleted');
       }
+    }
+  }
+
+  private assertBusinessRewardBox(
+    boxes: Array<{ rewardSource: string }>,
+    ledBy: string,
+  ) {
+    if (ledBy === 'Business' && !boxes.some((box) => box.rewardSource === 'Business')) {
+      throw new BadRequestException(
+        'Business-led games need at least one business-supplied reward box',
+      );
     }
   }
 

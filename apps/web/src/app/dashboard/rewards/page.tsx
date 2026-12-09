@@ -451,10 +451,10 @@ export default function RewardsAssetsPage() {
               Business Inventory
             </span>
             <h1 className="text-3xl font-display font-bold text-[#1a1a1a] mt-1">
-              Rewards & Assets
+              Reward Library
             </h1>
             <p className="text-[#888] text-[14px] mt-1 max-w-xl">
-              Submit your coupons, stock, and services. The platform handles the distribution through your gamification campaigns.
+              Create and manage your business rewards, then assign them to eligible game boxes in Games & Rewards.
             </p>
           </div>
           <button 
@@ -462,7 +462,7 @@ export default function RewardsAssetsPage() {
             className="flex items-center justify-center gap-2 bg-[#f97316] text-white px-5 py-3 rounded-2xl font-bold text-[13px] hover:bg-[#ea6c10] transition-all shadow-lg shadow-orange-500/20 active:scale-95 shrink-0"
           >
             <Plus className="w-4 h-4" />
-            Add Reward Asset
+            Add Reward
           </button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -509,10 +509,10 @@ export default function RewardsAssetsPage() {
             Business Inventory
           </span>
           <h1 className="text-3xl font-display font-bold text-[#1a1a1a] mt-1">
-            Rewards & Assets
+            Reward Library
           </h1>
           <p className="text-[#888] text-[14px] mt-1 max-w-xl">
-            Submit your coupons, stock, and services. The platform handles the distribution through your gamification campaigns.
+            Create and manage your business rewards, then assign them to eligible game boxes in Games & Rewards.
           </p>
         </div>
         <button 
@@ -520,7 +520,7 @@ export default function RewardsAssetsPage() {
           className="flex items-center justify-center gap-2 bg-[#f97316] text-white px-5 py-3 rounded-2xl font-bold text-[13px] hover:bg-[#ea6c10] transition-all shadow-lg shadow-orange-500/20 active:scale-95 shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Add Reward Asset
+          Add Reward
         </button>
       </div>
 
@@ -643,7 +643,7 @@ export default function RewardsAssetsPage() {
           <div className="w-12 h-12 rounded-2xl bg-white border border-[#eee] text-[#ccc] group-hover:text-[#f97316] group-hover:border-[#f97316]/20 flex items-center justify-center mb-4 transition-all">
             <Plus className="w-6 h-6" />
           </div>
-          <h4 className="text-[15px] font-bold text-[#888] group-hover:text-[#1a1a1a] transition-colors">Add New Asset</h4>
+          <h4 className="text-[15px] font-bold text-[#888] group-hover:text-[#1a1a1a] transition-colors">Add New Reward</h4>
           <p className="text-[12px] text-[#bbb] mt-1 max-w-[180px]">Expand your reward pool to drive more engagement</p>
         </button>
       </div>
@@ -698,7 +698,7 @@ export default function RewardsAssetsPage() {
             {/* Header */}
             <div className="px-8 py-6 border-b border-[#f5f5f3] flex items-center justify-between bg-[#fafaf9]/50">
               <div>
-                <h2 className="text-xl font-display font-bold text-[#1a1a1a]">Create Reward Asset</h2>
+                  <h2 className="text-xl font-display font-bold text-[#1a1a1a]">Create Reward</h2>
                 <p className="text-[12px] text-[#888] mt-0.5">Fill in the details to add a new reward to your catalog.</p>
               </div>
               <button 

@@ -59,10 +59,16 @@ export class AdminBusinessesService {
 
     switch (dto.action) {
       case BusinessAction.Approve:
-        await this.prisma.businessVerification.upsert({
-          where: { businessId: id },
-          update: { status: 'Verified' },
-          create: { businessId: id, status: 'Verified' },
+        await this.prisma.$transaction(async (tx) => {
+          await tx.businessVerification.upsert({
+            where: { businessId: id },
+            update: { status: 'Verified' },
+            create: { businessId: id, status: 'Verified' },
+          });
+          await tx.business.update({
+            where: { id },
+            data: { isActive: true },
+          });
         });
         break;
       case BusinessAction.Suspend:

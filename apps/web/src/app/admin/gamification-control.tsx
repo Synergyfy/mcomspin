@@ -125,6 +125,7 @@ export const GamificationControl = () => {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [leadershipFilter, setLeadershipFilter] = useState<'All' | 'Platform' | 'Business'>('All');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [qrGame, setQrGame] = useState<any>(null);
@@ -143,9 +144,10 @@ export const GamificationControl = () => {
         (game.name || '').toLowerCase().includes(term) ||
         (game.slug || '').toLowerCase().includes(term);
       const matchesStatus = statusFilter === 'All' || game.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const matchesLeadership = leadershipFilter === 'All' || game.ledBy === leadershipFilter;
+      return matchesSearch && matchesStatus && matchesLeadership;
     });
-  }, [games, search, statusFilter]);
+  }, [games, search, statusFilter, leadershipFilter]);
 
   const stats = useMemo(
     () => ({
@@ -208,7 +210,7 @@ export const GamificationControl = () => {
         <div>
           <h2 className="text-2xl font-black text-stone-900 tracking-tight">Gamification Control</h2>
           <p className="text-sm text-stone-500 font-medium">
-            Create games, control reward boxes, probability and distribution.
+            Create games and decide who supplies each reward.
           </p>
         </div>
         <button
@@ -220,11 +222,50 @@ export const GamificationControl = () => {
         </button>
       </div>
 
+      <section aria-label="Game setup instructions" className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
+        <h3 className="text-xs font-black uppercase tracking-wider text-blue-900">How game setup works</h3>
+        <ol className="mt-2 grid gap-2 text-xs leading-relaxed text-blue-900 md:grid-cols-2">
+          <li><span className="font-bold">1.</span> Choose Platform-led or Business-led. Business-led games default every box to Business-supplied; switch individual boxes to Admin if needed.</li>
+          <li><span className="font-bold">2.</span> Publish the game. Businesses assign rewards to their boxes and activate participation before customers can play.</li>
+        </ol>
+      </section>
+
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
         <StatCard label="Total Games" value={stats.total} icon={Gamepad2} />
         <StatCard label="Active" value={stats.active} icon={Play} tone="emerald" />
         <StatCard label="Drafts" value={stats.draft} icon={Layers} tone="stone" />
+      </div>
+
+      <div
+        role="group"
+        aria-label="Filter games by leadership"
+        className="flex flex-wrap items-center gap-1 rounded-2xl border border-stone-200 bg-white p-1"
+      >
+        {([
+          { id: 'All', label: 'All games', count: games.length },
+          { id: 'Platform', label: 'Platform-led', count: games.filter((game: any) => game.ledBy === 'Platform').length },
+          { id: 'Business', label: 'Business-led', count: games.filter((game: any) => game.ledBy === 'Business').length },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={leadershipFilter === tab.id}
+            onClick={() => setLeadershipFilter(tab.id)}
+            className={`rounded-xl px-4 py-2.5 text-[10px] font-black uppercase tracking-wider transition-all ${
+              leadershipFilter === tab.id
+                ? 'bg-stone-900 text-white'
+                : 'text-stone-500 hover:bg-stone-50'
+            }`}
+          >
+            {tab.label}
+            <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[9px] ${
+              leadershipFilter === tab.id ? 'bg-white/15 text-white' : 'bg-stone-100 text-stone-500'
+            }`}>
+              {tab.count}
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Filters */}
@@ -268,10 +309,12 @@ export const GamificationControl = () => {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="No games yet"
-          description="Create your first platform-led or business-led game to get started."
+          title={games.length === 0 ? 'No games yet' : 'No matching games'}
+          description={games.length === 0
+            ? 'Create your first platform-led or business-led game to get started.'
+            : 'Try a different leadership, status, or search filter.'}
           icon={Gamepad2}
-          action={{ label: 'Create Game', onClick: openCreate }}
+          action={games.length === 0 ? { label: 'Create Game', onClick: openCreate } : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
@@ -561,6 +604,8 @@ function GameWizard({
   const [error, setError] = useState('');
   const [form, setForm] = useState<FormState>(() => {
     if (!editingGame) return emptyForm();
+    const editingBoxes = editingGame.boxes ?? [];
+    const hasBusinessRewardBox = editingBoxes.some((box: any) => box.rewardSource === 'Business');
     return {
       name: editingGame.name ?? '',
       type: editingGame.type ?? 'BallDrop',
@@ -573,15 +618,21 @@ function GameWizard({
       locationScope: editingGame.locationRule?.scope === 'Cities' ? 'Cities' : 'All',
       cities: editingGame.locationRule?.cities ?? [],
       boxes:
-        editingGame.boxes?.length > 0
-          ? editingGame.boxes.map((box: any) => ({
+        editingBoxes.length > 0
+          ? editingBoxes.map((box: any) => {
+              const rewardSource =
+                editingGame.ledBy === 'Business' && !hasBusinessRewardBox
+                  ? 'Business'
+                  : box.rewardSource === 'Business' ? 'Business' : 'Admin';
+              return {
               order: box.order,
               label: box.label ?? `Box ${box.order + 1}`,
               weight: box.weight ?? 1,
-              rewardSource: box.rewardSource === 'Business' ? 'Business' : 'Admin',
-              rewardId: box.rewardId ?? '',
+              rewardSource,
+              rewardId: rewardSource === 'Business' ? '' : box.rewardId ?? '',
               businessId: box.businessId ?? '',
-            }))
+              };
+            })
           : emptyForm().boxes,
       visualConfig: {
         backgroundColor: editingGame.visualConfig?.backgroundColor ?? '#0f172a',
@@ -592,6 +643,32 @@ function GameWizard({
   });
 
   const update = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
+
+  const updateGameOwner = (ledBy: FormState['ledBy']) => {
+    setForm((current) => {
+      const hasBusinessRewardBox = current.boxes.some(
+        (box) => box.rewardSource === 'Business',
+      );
+      return {
+        ...current,
+        ledBy,
+        boxes: current.boxes.map((box) => {
+          const rewardSource =
+            ledBy === 'Business'
+              ? hasBusinessRewardBox
+                ? box.rewardSource === 'Business' ? 'Business' : 'Admin'
+                : 'Business'
+              : 'Admin';
+          return {
+            ...box,
+            rewardSource,
+            rewardId: ledBy === 'Business' && rewardSource === 'Business' ? '' : box.rewardId,
+            businessId: '',
+          };
+        }),
+      };
+    });
+  };
 
   const setBoxCount = (count: number) => {
     const next = Array.from({ length: count }, (_, index) => {
@@ -628,6 +705,9 @@ function GameWizard({
     if (step === 1) {
       if (form.boxes.length === 0) return 'Add at least one reward box';
       if (form.fallMode === 'random' && totalWeight <= 0) return 'Total weight must be greater than zero';
+    }
+    if (step === 2 && form.ledBy === 'Business' && !form.boxes.some((box) => box.rewardSource === 'Business')) {
+      return 'A Business-led game needs at least one business-supplied box';
     }
     if (step === 3) {
       if (form.ledBy === 'Business' && form.locationScope === 'Cities' && form.cities.length === 0) {
@@ -808,7 +888,7 @@ function GameWizard({
                     <button
                       key={option.value}
                       type="button"
-                      onClick={() => update({ ledBy: option.value })}
+                      onClick={() => updateGameOwner(option.value)}
                       className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
                         form.ledBy === option.value
                           ? 'border-orange-400 bg-orange-50'
@@ -944,7 +1024,9 @@ function GameWizard({
           {step === 2 && (
             <div className="space-y-4">
               <p className="text-sm text-stone-500">
-                Choose who supplies each reward. Admin boxes may be left with no reward; those boxes award nothing. Businesses must supply rewards for their assigned boxes before activating their participation.
+                {form.ledBy === 'Business'
+                  ? 'Business-led games default to business-supplied boxes. Switch a box to Admin if the platform should supply it or leave it empty. Eligible businesses choose rewards from their Reward Library and activate participation before customers can play.'
+                  : 'Choose who supplies each reward. Admin boxes may be left with no reward; those boxes award nothing.'}
               </p>
               {form.boxes.map((box) => (
                 <div key={box.order} className="rounded-2xl border border-stone-100 p-4">
@@ -1193,7 +1275,7 @@ function GameWizard({
                 })}
               </div>
               <p className="rounded-xl bg-blue-50 px-4 py-3 text-[11px] font-semibold text-blue-800">
-                Drafts can be saved incomplete. Activating requires every box to have a reward assigned.
+                Boxes may be left empty for no-prize outcomes. Business-led games need at least one business-supplied box, and the business must assign at least one active reward before activating participation.
               </p>
             </div>
           )}

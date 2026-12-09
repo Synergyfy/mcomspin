@@ -19,7 +19,7 @@ export class AdminDashboardService {
       this.prisma.user.count({ where: { isActive: true, roles: { some: { role: { name: 'Customer' } } } } }),
       this.prisma.gameSession.count(),
       this.prisma.customerReward.count(),
-      this.prisma.rewardRedemption.count(),
+      this.prisma.customerReward.count({ where: { usedAt: { not: null } } }),
     ]);
 
     const redemptionRate = rewardsIssued > 0

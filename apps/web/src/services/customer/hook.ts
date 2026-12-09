@@ -217,7 +217,7 @@ export function useCustomerReward(id: string) {
 export function useRedeemReward() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { rewardId: string; method: 'qr' | 'code' }) =>
+    mutationFn: (payload: { rewardId: string }) =>
       api.post('/customer/rewards/redeem', payload).then((r) => r.data.data ?? r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customerKeys.rewards.all });

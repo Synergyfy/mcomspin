@@ -36,7 +36,8 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
     );
   }, [game.id, game.updatedAt]);
 
-  const missingRewards = businessBoxes.filter((box: any) => !selectedRewards[box.id]);
+  const assignedRewardCount = businessBoxes.filter((box: any) => selectedRewards[box.id]).length;
+  const emptyBoxCount = businessBoxes.length - assignedRewardCount;
   const playUrl = typeof window === 'undefined'
     ? game.playUrl
     : new URL(game.playUrl, window.location.origin).toString();
@@ -52,7 +53,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           .map((box: any) => ({ gameBoxId: box.id, rewardId: selectedRewards[box.id] })),
       },
       {
-        onSuccess: () => setMessage('Rewards saved. Activate participation when all required boxes are assigned.'),
+        onSuccess: () => setMessage('Rewards saved. Assign at least one reward to activate; other boxes may stay empty.'),
         onError: (reason: any) => setError(reason?.response?.data?.message ?? 'Could not save game rewards.'),
       },
     );
@@ -122,7 +123,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
                 onChange={(event) => setSelectedRewards((current) => ({ ...current, [box.id]: event.target.value }))}
                 className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 focus:border-orange-400 focus:outline-none"
               >
-                <option value="">Select a reward</option>
+                <option value="">No reward — leave this box empty</option>
                 {rewards.map((reward) => (
                   <option key={reward.id} value={reward.id}>
                     {reward.name}{reward.isActive ? '' : ' (Inactive)'}
@@ -141,9 +142,9 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
       {businessBoxes.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-stone-500">
-            {missingRewards.length === 0
-              ? 'All required business rewards are assigned.'
-              : `${missingRewards.length} reward box${missingRewards.length === 1 ? '' : 'es'} still need an assignment.`}
+            {assignedRewardCount > 0
+              ? `${assignedRewardCount} reward box${assignedRewardCount === 1 ? '' : 'es'} selected; ${emptyBoxCount} may stay empty.`
+              : 'Assign at least one active reward to activate. Other boxes may stay empty.'}
             {' '}
             <Link href="/dashboard/rewards" className="font-bold text-orange-600 hover:text-orange-700">
               Manage rewards
@@ -158,6 +159,12 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
             Save rewards
           </button>
         </div>
+      )}
+
+      {businessBoxes.length === 0 && (
+        <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
+          This game has no business-supplied boxes, so rewards cannot be assigned here yet. Ask the platform admin to update the game and mark at least one box as business-supplied.
+        </p>
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
@@ -186,7 +193,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
         ) : (
           <button
             onClick={() => activate('Active')}
-            disabled={updateParticipation.isPending || missingRewards.length > 0}
+            disabled={updateParticipation.isPending || assignedRewardCount === 0}
             className="ml-auto rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Activate participation
@@ -219,9 +226,18 @@ export default function BusinessGamesPage() {
       <header>
         <h1 className="text-2xl font-black text-stone-900">Games & Rewards</h1>
         <p className="mt-1 text-sm text-stone-500">
-          Supply rewards for platform games available at your locations, then activate your participation.
+          Assign rewards to Business-supplied boxes in active games, then activate your participation so customers can play.
         </p>
       </header>
+
+      <section aria-label="How to participate in games" className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
+        <h2 className="text-xs font-black uppercase tracking-wider text-blue-900">How to participate</h2>
+        <ol className="mt-2 grid gap-2 text-xs leading-relaxed text-blue-900 md:grid-cols-3">
+          <li><span className="font-bold">1.</span> Create an active reward with a CTA link in your Reward Library.</li>
+          <li><span className="font-bold">2.</span> Choose rewards for boxes that should award a prize. Leave other business-supplied boxes empty for no-prize outcomes.</li>
+          <li><span className="font-bold">3.</span> Save and activate with at least one reward assigned. Platform reward boxes are managed by Admin.</li>
+        </ol>
+      </section>
 
       {gamesQuery.isError || rewardsQuery.isError ? (
         <div role="alert" className="rounded-2xl bg-red-50 p-5 text-sm font-semibold text-red-700">
@@ -233,7 +249,9 @@ export default function BusinessGamesPage() {
         <div className="rounded-3xl border border-stone-200 bg-white px-6 py-16 text-center">
           <Gamepad2 className="mx-auto text-stone-300" size={32} />
           <h2 className="mt-4 text-lg font-black text-stone-800">No eligible games right now</h2>
-          <p className="mt-2 text-sm text-stone-500">Games appear here when the platform activates them for your registered city.</p>
+          <p className="mt-2 text-sm text-stone-500">
+            Games appear here when the platform activates them. City-restricted games also require a matching registered business location.
+          </p>
         </div>
       ) : (
         <>

@@ -14,7 +14,6 @@ import {
   Compass,
   Coins,
   BarChart3,
-  Sliders
 } from 'lucide-react';
 import {
   useAdminDashboard,
@@ -30,7 +29,6 @@ import {
 } from '@/services/admin';
 
 import { GamificationControl } from './gamification-control';
-import { CampaignControl } from './campaign-control';
 
 /* ─── SHARED UI COMPONENTS ─── */
 const Card = ({ children, title, isProcessing }: { children: React.ReactNode, title?: string, isProcessing?: boolean }) => (
@@ -171,12 +169,11 @@ const BusinessManagement = () => {
           )}
 
           {subTab === 'active' && (
-            <Card title="Active Network Monitoring" isProcessing={isProcessing}>
+            <Card title="Active Businesses" isProcessing={isProcessing}>
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="text-[10px] uppercase text-stone-500 border-b border-stone-100">
                     <th className="pb-4">Brand ID</th>
-                    <th className="pb-4">Campaigns</th>
                     <th className="pb-4">Inventory</th>
                     <th className="pb-4">Status</th>
                     <th className="pb-4">Redemptions</th>
@@ -185,7 +182,7 @@ const BusinessManagement = () => {
                 </thead>
                 <tbody className="text-xs font-medium text-stone-800">
                   {businessesQuery.isError ? (
-                    <tr><td colSpan={6} className="text-center text-red-600 py-8 text-[13px]">Could not load businesses.</td></tr>
+                    <tr><td colSpan={5} className="text-center text-red-600 py-8 text-[13px]">Could not load businesses.</td></tr>
                   ) : activeBiz.length > 0 ? activeBiz.map((biz: any, i: number) => {
                     return (
                     <tr key={biz.id || i} className="border-b border-stone-50 hover:bg-stone-50">
@@ -195,7 +192,6 @@ const BusinessManagement = () => {
                           <span className="text-[10px] text-stone-400">{biz.id}</span>
                         </div>
                       </td>
-                      <td className="py-4">{biz._count?.campaigns ?? '—'} campaigns</td>
                       <td className="py-4 text-stone-500">{biz._count?.rewards ?? '—'} rewards</td>
                       <td className="py-4">
                         <Badge variant={biz.isActive ? 'green' : 'neutral'}>{biz.isActive ? 'Live' : 'Inactive'}</Badge>
@@ -207,7 +203,7 @@ const BusinessManagement = () => {
                     </tr>
                   );
                     }) : (
-                      <tr><td colSpan={6} className="text-center text-[#888] py-8 text-[13px]">No active businesses</td></tr>
+                    <tr><td colSpan={5} className="text-center text-[#888] py-8 text-[13px]">No active businesses</td></tr>
                     )}
                 </tbody>
               </table>
@@ -421,138 +417,185 @@ const ConsumerMonitoring = () => {
 
 /* ─── ANALYTICS & REPORTING COMPONENT ─── */
 const AnalyticsReporting = () => {
-  const [subTab, setSubTab] = useState('revenue');
-  const analyticsQuery = useAdminAnalytics();
+  const [subTab, setSubTab] = useState<'overview' | 'games' | 'businesses'>('overview');
+  const [period, setPeriod] = useState('30d');
+  const analyticsQuery = useAdminAnalytics({ period });
   const analytics = analyticsQuery.data?.data ?? analyticsQuery.data ?? {};
-  const topCampaigns: any[] = analytics?.charts?.topCampaigns ?? [];
+  const cards = analytics?.cards ?? {};
+  const topGames: any[] = analytics?.charts?.topGames ?? [];
   const topBusinesses: any[] = analytics?.charts?.topBusinesses ?? [];
-  const maxBusinessCampaigns = Math.max(1, ...topBusinesses.map((b: any) => b._count?.campaigns ?? 0));
 
   const analyticsTabs = [
-    { id: 'revenue', label: 'Revenue & Growth' },
-    { id: 'campaigns', label: 'Campaign Performance' },
-    { id: 'regional', label: 'Regional Insights' },
+    { id: 'overview' as const, label: 'Overview' },
+    { id: 'games' as const, label: 'Games' },
+    { id: 'businesses' as const, label: 'Businesses' },
   ];
+  const metrics = [
+    { label: 'Game starts', value: cards.gameStarts },
+    { label: 'Completed plays', value: cards.completedPlays },
+    { label: 'Unique players', value: cards.uniquePlayers },
+    { label: 'Wins', value: cards.wins },
+    { label: 'Win rate', value: `${cards.winRate ?? 0}%` },
+    { label: 'CTA clicks', value: cards.ctaClicks },
+    { label: 'Rewards issued', value: cards.rewardsIssued },
+    { label: 'Rewards redeemed', value: cards.rewardsRedeemed },
+    { label: 'Currently active businesses', value: cards.activeBusinesses },
+  ];
+  const formatCount = (value: number | undefined) =>
+    typeof value === 'number' ? value.toLocaleString() : '0';
+  const getRangeLabel = () => {
+    if (!analytics.range?.from || !analytics.range?.to) return '';
+    const from = new Date(analytics.range.from).toLocaleDateString('en-GB');
+    const to = new Date(analytics.range.to).toLocaleDateString('en-GB');
+    return `Data from ${from} to ${to}`;
+  };
 
   return (
     <div className="space-y-8">
-      {analyticsQuery.isLoading && <p className="text-sm text-stone-500">Loading analytics...</p>}
-      {analyticsQuery.isError && <p className="text-sm text-red-600">Could not load admin analytics.</p>}
-      <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-2xl w-max">
-        {analyticsTabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setSubTab(tab.id)}
-            className={`px-5 py-2 rounded-xl text-[11px] font-bold transition-all ${
-              subTab === tab.id
-                ? 'bg-white text-[#1a1a1a] shadow-sm'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-stone-900">Analytics & Reporting</h2>
+          <p className="mt-1 text-xs text-stone-500">Game activity and reward performance for the selected period.</p>
+        </div>
+        <label className="flex items-center gap-3 text-xs font-bold text-stone-500">
+          Period
+          <select
+            value={period}
+            onChange={(event) => setPeriod(event.target.value)}
+            className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800"
           >
-            {tab.label}
-          </button>
-        ))}
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="90d">Last 90 days</option>
+            <option value="all">All time</option>
+          </select>
+        </label>
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={subTab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-        >
-          {subTab === 'revenue' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-3 gap-6">
-                <Card title="Total Platform Revenue">
-                  <div className="text-3xl font-black text-stone-900 mb-1">—</div>
-                  <div className="text-[10px] font-bold text-stone-400 uppercase">Revenue tracking not yet connected</div>
-                </Card>
-                <Card title="Lead Conversion Value">
-                  <div className="text-3xl font-black text-stone-900 mb-1">—</div>
-                  <div className="text-[10px] font-bold text-stone-400 uppercase">Connect payment provider</div>
-                </Card>
-                <Card title="Sponsored Contribution">
-                  <div className="text-3xl font-black text-stone-900 mb-1">—</div>
-                  <div className="text-[10px] font-bold text-stone-400 uppercase">Awaiting billing integration</div>
-                </Card>
-              </div>
-              
-              <Card title="Campaign Distribution by Business">
-                <div className="h-[250px] w-full bg-stone-50 rounded-xl flex items-end p-6 gap-4">
-                  {topBusinesses.length > 0 ? topBusinesses.map((biz: any, i: number) => {
-                    const campaigns = biz._count?.campaigns;
-                    const heightPct = campaigns == null ? 0 : Math.round((campaigns / maxBusinessCampaigns) * 100);
-                    return (
-                      <div key={biz.id || i} className="flex-1 flex flex-col items-center gap-3">
-                        <span className="text-[10px] font-bold text-stone-700">{campaigns ?? '—'}</span>
-                        <motion.div initial={{ height: '0%' }} animate={{ height: `${heightPct}%` }} className="w-full bg-stone-800 rounded-lg shadow-sm" />
-                        <span className="text-[10px] font-bold text-stone-500 uppercase text-center">{biz.name}</span>
+      {analyticsQuery.isLoading ? (
+        <Card><p className="text-sm text-stone-500">Loading analytics…</p></Card>
+      ) : analyticsQuery.isError ? (
+        <Card><p className="text-sm text-red-600">Could not load analytics. Try again later.</p></Card>
+      ) : (
+        <>
+          <p className="text-xs text-stone-400">{getRangeLabel()}</p>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+            {metrics.map((metric) => (
+              <Card key={metric.label}>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{metric.label}</p>
+                <p className="mt-2 text-2xl font-black text-stone-900">
+                  {typeof metric.value === 'number' ? formatCount(metric.value) : metric.value}
+                </p>
+              </Card>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 rounded-2xl bg-stone-100 p-1">
+            {analyticsTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setSubTab(tab.id)}
+                className={`rounded-xl px-5 py-2 text-[11px] font-bold transition-all ${
+                  subTab === tab.id
+                    ? 'bg-white text-[#1a1a1a] shadow-sm'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {subTab === 'overview' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title="Top games by completed plays">
+                {topGames.length ? (
+                  <div className="space-y-4">
+                    {topGames.slice(0, 5).map((game) => (
+                      <div key={game.id} className="flex items-center justify-between gap-4">
+                        <span className="truncate text-xs font-bold text-stone-700">{game.name}</span>
+                        <span className="shrink-0 text-xs font-semibold text-stone-500">
+                          {formatCount(game.plays)} plays · {formatCount(game.wins)} wins
+                        </span>
                       </div>
-                    );
-                  }) : (
-                    <p className="text-[12px] text-stone-400 text-center w-full">No business activity yet</p>
-                  )}
-                </div>
+                    ))}
+                  </div>
+                ) : <p className="text-xs text-stone-400">No completed games in this period.</p>}
+              </Card>
+              <Card title="Top businesses by completed plays">
+                {topBusinesses.length ? (
+                  <div className="space-y-4">
+                    {topBusinesses.slice(0, 5).map((business) => (
+                      <div key={business.id} className="flex items-center justify-between gap-4">
+                        <span className="truncate text-xs font-bold text-stone-700">{business.name}</span>
+                        <span className="shrink-0 text-xs font-semibold text-stone-500">
+                          {formatCount(business.plays)} plays · {formatCount(business.ctaClicks)} CTA clicks
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="text-xs text-stone-400">No business game activity in this period.</p>}
               </Card>
             </div>
           )}
 
-          {subTab === 'campaigns' && (
-            <div className="space-y-6">
-              <Card title="Top Campaigns by Partner Reach">
-                <table className="w-full text-left border-collapse">
+          {subTab === 'games' && (
+            <Card title="Game performance">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
                   <thead>
-                    <tr className="text-[10px] uppercase text-stone-500 border-b border-stone-100">
-                      <th className="pb-4">Campaign Name</th>
-                      <th className="pb-4">Partners</th>
-                      <th className="pb-4">Rewards</th>
-                      <th className="pb-4 text-right">Status</th>
+                    <tr className="border-b border-stone-100 text-[10px] uppercase text-stone-500">
+                      <th className="pb-3">Game</th>
+                      <th className="pb-3 text-right">Completed plays</th>
+                      <th className="pb-3 text-right">Wins</th>
+                      <th className="pb-3 text-right">Win rate</th>
                     </tr>
                   </thead>
-                  <tbody className="text-xs font-medium text-stone-800">
-                    {topCampaigns.length > 0 ? topCampaigns.map((camp: any) => (
-                      <tr key={camp.id} className="border-b border-stone-50 hover:bg-stone-50">
-                        <td className="py-4 font-bold">{camp.name}</td>
-                        <td className="py-4">{camp._count?.businesses ?? 0}</td>
-                        <td className="py-4 font-mono">{camp._count?.rewards ?? 0}</td>
-                        <td className="py-4 text-right">
-                          <Badge variant={camp.status === 'Active' ? 'green' : 'neutral'}>{camp.status ?? '—'}</Badge>
-                        </td>
+                  <tbody className="text-xs text-stone-700">
+                    {topGames.length ? topGames.map((game) => (
+                      <tr key={game.id} className="border-b border-stone-50">
+                        <td className="py-3 font-bold">{game.name}</td>
+                        <td className="py-3 text-right">{formatCount(game.plays)}</td>
+                        <td className="py-3 text-right">{formatCount(game.wins)}</td>
+                        <td className="py-3 text-right">{game.winRate}%</td>
                       </tr>
                     )) : (
-                      <tr><td colSpan={4} className="text-center text-[#888] py-8 text-[13px]">No campaigns found</td></tr>
+                      <tr><td colSpan={4} className="py-8 text-center text-stone-400">No completed games in this period.</td></tr>
                     )}
                   </tbody>
                 </table>
-              </Card>
-            </div>
+              </div>
+            </Card>
           )}
 
-          {subTab === 'regional' && (
-            <div className="grid grid-cols-2 gap-6">
-              <Card title="Top Businesses by Campaigns">
-                <div className="space-y-4">
-                  {topBusinesses.length > 0 ? topBusinesses.map((biz: any) => (
-                    <div key={biz.id} className="flex justify-between items-center p-3 border border-stone-100 rounded-xl">
-                      <span className="text-xs font-bold text-stone-700">{biz.name}</span>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-bold">{biz._count?.campaigns ?? '—'} campaigns</span>
-                          <span className="text-[10px] text-stone-400">{biz._count?.rewards ?? '—'} rewards</span>
-                      </div>
-                    </div>
-                  )) : (
-                    <p className="text-[12px] text-stone-400 text-center py-4">No businesses found</p>
-                  )}
-                </div>
-              </Card>
-              <Card title="Regional Distribution">
-                <p className="text-sm text-stone-500">Regional analytics are not available through the current admin API.</p>
-              </Card>
-            </div>
+          {subTab === 'businesses' && (
+            <Card title="Business performance">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-stone-100 text-[10px] uppercase text-stone-500">
+                      <th className="pb-3">Business</th>
+                      <th className="pb-3 text-right">Completed plays</th>
+                      <th className="pb-3 text-right">CTA clicks</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs text-stone-700">
+                    {topBusinesses.length ? topBusinesses.map((business) => (
+                      <tr key={business.id} className="border-b border-stone-50">
+                        <td className="py-3 font-bold">{business.name}</td>
+                        <td className="py-3 text-right">{formatCount(business.plays)}</td>
+                        <td className="py-3 text-right">{formatCount(business.ctaClicks)}</td>
+                      </tr>
+                    )) : (
+                      <tr><td colSpan={3} className="py-8 text-center text-stone-400">No business game activity in this period.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           )}
-        </motion.div>
-      </AnimatePresence>
+        </>
+      )}
     </div>
   );
 };
@@ -691,7 +734,6 @@ export default function AdminDashboard() {
   const menuItems = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
     { id: 'gamification', label: 'Gamification Control', icon: Compass },
-    { id: 'campaigns', label: 'Campaign Control', icon: Sliders },
     { id: 'business', label: 'Business Management', icon: Building2 },
     { id: 'consumers', label: 'Consumer Monitoring', icon: Users },
     { id: 'analytics', label: 'Analytics & Reporting', icon: TrendingUp },
@@ -793,7 +835,6 @@ export default function AdminDashboard() {
                 </div>
               )}
               {activeTab === 'gamification' && <GamificationControl />}
-              {activeTab === 'campaigns' && <CampaignControl />}
               {activeTab === 'business' && <BusinessManagement />}
               {activeTab === 'consumers' && <ConsumerMonitoring />}
               {activeTab === 'analytics' && <AnalyticsReporting />}

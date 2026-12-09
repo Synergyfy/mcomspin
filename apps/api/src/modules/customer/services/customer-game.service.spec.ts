@@ -52,7 +52,8 @@ describe('CustomerGameService', () => {
         locationRule: { scope: 'Cities', cities: ['London'] },
         boxes: [{ id: 'box-1' }],
       });
-      mockPrisma.businessLocation.findMany.mockResolvedValue([{ city: 'London' }]);
+      mockPrisma.businessLocation.findMany.mockResolvedValue([]);
+      mockPrisma.location.findMany.mockResolvedValue([{ city: 'London' }]);
       mockPrisma.businessGameParticipation.findUnique.mockResolvedValue({
         status: 'Active',
         rewards: [{
@@ -72,6 +73,62 @@ describe('CustomerGameService', () => {
           }),
         }),
       );
+      expect(mockPrisma.location.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ businessId: 'biz-1' }),
+        }),
+      );
+    });
+
+    it('allows active participation in all-city games without a business location', async () => {
+      mockPrisma.game.findFirst.mockResolvedValue({
+        id: 'game-1',
+        name: 'Ball Drop',
+        type: 'BallDrop',
+        ledBy: 'Business',
+      });
+      mockPrisma.game.findUnique.mockResolvedValue({
+        id: 'game-1',
+        locationRule: { scope: 'All', cities: [] },
+        boxes: [{ id: 'box-1' }, { id: 'box-2' }],
+      });
+      mockPrisma.businessLocation.findMany.mockResolvedValue([]);
+      mockPrisma.location.findMany.mockResolvedValue([]);
+      mockPrisma.businessGameParticipation.findUnique.mockResolvedValue({
+        status: 'Active',
+        rewards: [{
+          gameBoxId: 'box-1',
+          reward: { isActive: true, deletedAt: null },
+        }],
+      });
+      mockPrisma.gameSession.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+
+      const result = await service.checkEligibility('cust-1', 'game-1', 'biz-1');
+
+      expect(result.eligible).toBe(true);
+    });
+
+    it('requires at least one active business reward to play', async () => {
+      mockPrisma.game.findFirst.mockResolvedValue({
+        id: 'game-1',
+        name: 'Ball Drop',
+        type: 'BallDrop',
+        ledBy: 'Business',
+      });
+      mockPrisma.game.findUnique.mockResolvedValue({
+        id: 'game-1',
+        locationRule: { scope: 'All', cities: [] },
+        boxes: [{ id: 'box-1' }, { id: 'box-2' }],
+      });
+      mockPrisma.businessLocation.findMany.mockResolvedValue([]);
+      mockPrisma.location.findMany.mockResolvedValue([]);
+      mockPrisma.businessGameParticipation.findUnique.mockResolvedValue({
+        status: 'Active',
+        rewards: [],
+      });
+
+      await expect(service.checkEligibility('cust-1', 'game-1', 'biz-1'))
+        .rejects.toThrow('This business has not assigned an active game reward');
     });
 
     it('does not enforce a daily limit when the weekly allowance remains', async () => {
@@ -332,17 +389,38 @@ describe('CustomerGameService', () => {
   });
 
   describe('claimReward', () => {
-    it('should claim reward and return QR data', async () => {
+    it('should claim reward and return its configured CTA', async () => {
       mockPrisma.gameSession.findFirst.mockResolvedValue({
         id: 'sess-1', customerId: 'cust-1', isWin: true, endedAt: new Date(),
-        reward: { id: 'rw-1', name: 'Free Coffee', type: 'Voucher', value: 5 },
+        reward: {
+          id: 'rw-1',
+          name: 'Free Coffee',
+          type: 'Voucher',
+          value: 5,
+          imageUrl: null,
+          metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },
+        },
       });
       mockPrisma.customerReward.findFirst.mockResolvedValue(null);
-      mockPrisma.customerReward.create.mockResolvedValue({ id: 'cr-1', reward: { name: 'Free Coffee' }, expiresAt: new Date() });
+      mockPrisma.customerReward.create.mockResolvedValue({
+        id: 'cr-1',
+        reward: {
+          id: 'rw-1',
+          name: 'Free Coffee',
+          type: 'Voucher',
+          value: 5,
+          imageUrl: null,
+          metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },
+        },
+        expiresAt: new Date(),
+      });
 
       const result: any = await service.claimReward('cust-1', { sessionId: 'sess-1' });
 
-      expect(result).toHaveProperty('qrData');
+      expect(result.id).toBe('cr-1');
+      expect(result.actionUrl).toBe('https://example.test/coffee');
+      expect(result.ctaLabel).toBe('Get Coffee');
+      expect(result).not.toHaveProperty('qrData');
       expect(result).toHaveProperty('reward');
     });
 

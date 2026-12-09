@@ -326,7 +326,7 @@ export class CustomerGameService {
   }
 
   private async assertBusinessParticipation(gameId: string, businessId: string) {
-    const [game, locations, participation] = await Promise.all([
+    const [game, businessLocations, legacyLocations, participation] = await Promise.all([
       this.prisma.game.findUnique({
         where: { id: gameId },
         include: {
@@ -343,6 +343,14 @@ export class CustomerGameService {
         },
         select: { city: true },
       }),
+      this.prisma.location.findMany({
+        where: {
+          businessId,
+          deletedAt: null,
+          business: { isActive: true, deletedAt: null },
+        },
+        select: { city: true },
+      }),
       this.prisma.businessGameParticipation.findUnique({
         where: { gameId_businessId: { gameId, businessId } },
         include: { rewards: { include: { reward: true } } },
@@ -352,9 +360,13 @@ export class CustomerGameService {
       throw new ForbiddenException('This business has not activated this game');
     }
 
-    const cities = new Set(locations.map(({ city }) => city.trim().toLocaleLowerCase()));
-    if (cities.size === 0) throw new ForbiddenException('A registered business location is required to play');
+    const cities = new Set(
+      [...(businessLocations ?? []), ...(legacyLocations ?? [])]
+        .map(({ city }) => city.trim().toLocaleLowerCase())
+        .filter(Boolean),
+    );
     if (game.locationRule?.scope === 'Cities') {
+      if (cities.size === 0) throw new ForbiddenException('A registered business location is required to play');
       const eligibleCities = new Set(game.locationRule.cities.map((city) => city.trim().toLocaleLowerCase()));
       if (![...cities].some((city) => eligibleCities.has(city))) {
         throw new ForbiddenException('This business is outside the game location rules');
@@ -362,11 +374,17 @@ export class CustomerGameService {
     }
 
     const rewardByBox = new Map(participation.rewards.map((assignment) => [assignment.gameBoxId, assignment.reward]));
+    let hasActiveReward = false;
     for (const box of game.boxes) {
       const reward = rewardByBox.get(box.id);
-      if (!reward || !reward.isActive || reward.deletedAt) {
-        throw new ForbiddenException('This business has not supplied all active game rewards');
+      if (!reward) continue;
+      if (!reward.isActive || reward.deletedAt) {
+        throw new ForbiddenException('This business has an inactive game reward assigned');
       }
+      hasActiveReward = true;
+    }
+    if (!hasActiveReward) {
+      throw new ForbiddenException('This business has not assigned an active game reward');
     }
   }
 
@@ -473,12 +491,14 @@ export class CustomerGameService {
       },
       include: { reward: true },
     });
+    const publicReward = this.publicReward(customerReward.reward);
 
     return {
       id: customerReward.id,
       reward: customerReward.reward,
       expiresAt: customerReward.expiresAt,
-      qrData: `MCS-REWARD-${customerReward.id}`,
+      actionUrl: publicReward.actionUrl,
+      ctaLabel: publicReward.ctaLabel,
     };
   }
 

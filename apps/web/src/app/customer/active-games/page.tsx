@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
 import api from '@/services/api';
 import { usePublicGames, type PublicGameSummary } from '@/services/public';
-import { useCustomerDashboard, useCustomerCampaigns, useClaimReward, usePlayGame, useDropBall, useGameEligibility } from '@/services/customer';
+import { useCustomerDashboard, useCustomerCampaigns, useClaimReward, useRedeemReward, usePlayGame, useDropBall, useGameEligibility } from '@/services/customer';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   beginPlinkoDrop,
@@ -50,6 +50,8 @@ type Prize = {
   image?: string;
   expiryDate?: string;
   terms?: string;
+  actionUrl?: string | null;
+  ctaLabel?: string;
 };
 
 type Campaign = {
@@ -782,6 +784,7 @@ function ArcadeGamesPageContent() {
   const { data: campaignsData } = useCustomerCampaigns();
   const activeGamesQuery = usePublicGames();
   const claimMutation = useClaimReward();
+  const redeemMutation = useRedeemReward();
   const playGame = usePlayGame();
   const { mutate: startGameMutation } = playGame;
   const dropBall = useDropBall();
@@ -804,6 +807,7 @@ function ArcadeGamesPageContent() {
   const [lossLabel, setLossLabel] = useState<string>('Try Again');
   const [eligibilityError, setEligibilityError] = useState<string | null>(null);
   const [dropError, setDropError] = useState<string | null>(null);
+  const [rewardActionError, setRewardActionError] = useState<string | null>(null);
   const [dropOutcome, setDropOutcome] = useState<any>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const startedPublicGameSlug = useRef<string | null>(null);
@@ -1071,7 +1075,10 @@ function ArcadeGamesPageContent() {
         details: res.box?.label || res.reward.name,
         expiryDate: '30 days',
         terms: 'Valid at storefront',
+        actionUrl: res.reward.actionUrl ?? null,
+        ctaLabel: res.reward.ctaLabel || 'Get Now',
       });
+      setRewardActionError(null);
       playSound('victory');
       fireVictoryConfetti();
       setTimeout(() => setShowVictoryModal(true), 800);
@@ -1217,7 +1224,9 @@ function ArcadeGamesPageContent() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5 bg-white border border-[#eee] rounded-3xl p-6 shadow-sm text-left">
             <div className="space-y-1">
               <h1 className="text-2xl font-display font-bold text-[#1a1a1a]">Active Games</h1>
-              <p className="text-[#888] text-sm">Discover and play reward campaigns from your favorite businesses.</p>
+              <p className="text-[#888] text-sm">
+                Choose a game and follow its on-screen instructions. For Business-led games, select a participating business when prompted. If you win, use the reward button to claim it and open its link.
+              </p>
             </div>
             <div className="flex items-center gap-4">
               <div className="relative">
@@ -1689,18 +1698,60 @@ function ArcadeGamesPageContent() {
                 {/* Buttons Grid */}
                 <div className="grid grid-cols-2 gap-2 md:gap-3 mt-auto">
                   {/* Primary Action */}
+                  {rewardActionError && (
+                    <p className="col-span-2 text-center text-xs font-medium text-red-600">{rewardActionError}</p>
+                  )}
+                  {!wonPrize.actionUrl && (
+                    <p className="col-span-2 text-center text-xs font-medium text-stone-500">
+                      This reward has no action link configured. You can save it and contact the game administrator.
+                    </p>
+                  )}
                   <button
                     onClick={() => {
-                      const targetSessionId = currentSessionId || sessionId || 'simulated-' + Date.now();
+                      const targetSessionId = currentSessionId || sessionId;
+                      setRewardActionError(null);
+                      if (!targetSessionId || !wonPrize.actionUrl) {
+                        setRewardActionError('This reward cannot be opened because its action link is unavailable.');
+                        return;
+                      }
                       claimMutation.mutate(
                         { sessionId: targetSessionId },
-                        { onSuccess: () => router.push('/customer/my-rewards'), onError: () => alert('Failed to claim reward') },
+                        {
+                          onSuccess: (claimed: any) => {
+                            if (!claimed?.id) {
+                              setRewardActionError('The reward was claimed but could not be opened. Find it in My Rewards.');
+                              return;
+                            }
+                            redeemMutation.mutate(
+                              { rewardId: claimed.id },
+                              {
+                                onSuccess: (redeemed: any) => {
+                                  if (typeof redeemed?.actionUrl === 'string') {
+                                    window.location.assign(redeemed.actionUrl);
+                                  } else {
+                                    setRewardActionError('This reward has no valid action link configured.');
+                                  }
+                                },
+                                onError: (reason: any) => setRewardActionError(
+                                  reason?.response?.data?.message
+                                    ?? reason?.response?.data?.error?.message
+                                    ?? 'Could not redeem this reward. You can find it in My Rewards.',
+                                ),
+                              },
+                            );
+                          },
+                          onError: (reason: any) => setRewardActionError(
+                            reason?.response?.data?.message
+                              ?? reason?.response?.data?.error?.message
+                              ?? 'Failed to claim this reward.',
+                          ),
+                        },
                       );
                     }}
-                    disabled={claimMutation.isPending}
+                    disabled={claimMutation.isPending || redeemMutation.isPending || !wonPrize.actionUrl}
                     className="col-span-2 py-3.5 md:py-4 bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-2xl font-black text-white text-xs md:text-sm uppercase tracking-widest shadow-lg shadow-orange-500/25 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {claimMutation.isPending ? 'Redeeming...' : 'Redeem Reward'}
+                    {claimMutation.isPending || redeemMutation.isPending ? 'Opening reward...' : wonPrize.ctaLabel || 'Get Now'}
                   </button>
 
                   {/* Secondary Actions */}

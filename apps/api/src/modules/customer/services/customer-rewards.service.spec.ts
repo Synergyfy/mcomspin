@@ -41,16 +41,23 @@ describe('CustomerRewardsService', () => {
   });
 
   describe('findOne', () => {
-    it('should return reward detail with QR code', async () => {
+    it('returns the configured reward CTA without generated redemption codes', async () => {
       mockPrisma.customerReward.findFirst.mockResolvedValue({
         id: 'cr-1', customerId: 'cust-1', earnedAt: new Date(), expiresAt: null, usedAt: null,
-        reward: { id: 'rw-1', name: 'Free Coffee', inventories: [{ business: { id: 'biz-1', name: 'Biz', logoUrl: null } }] },
+        reward: {
+          id: 'rw-1',
+          name: 'Free Coffee',
+          metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },
+          inventories: [{ business: { id: 'biz-1', name: 'Biz', logoUrl: null } }],
+        },
       });
 
       const result = await service.findOne('cust-1', 'cr-1');
 
-      expect(result).toHaveProperty('qrData');
-      expect(result).toHaveProperty('voucherCode');
+      expect(result.actionUrl).toBe('https://example.test/coffee');
+      expect(result.ctaLabel).toBe('Get Coffee');
+      expect(result).not.toHaveProperty('qrData');
+      expect(result).not.toHaveProperty('voucherCode');
     });
 
     it('should throw NotFoundException if not found', async () => {
@@ -60,16 +67,61 @@ describe('CustomerRewardsService', () => {
   });
 
   describe('redeem', () => {
-    it('should redeem an available reward', async () => {
+    it('redeems an available reward and returns its configured CTA', async () => {
       mockPrisma.customerReward.findFirst.mockResolvedValue({
         id: 'cr-1', customerId: 'cust-1', rewardId: 'rw-1', usedAt: null, expiresAt: null,
-        reward: { id: 'rw-1', name: 'Free Coffee', inventories: [{ businessId: 'biz-1', id: 'inv-1' }] },
+        reward: {
+          id: 'rw-1',
+          name: 'Free Coffee',
+          metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },
+          inventories: [{ businessId: 'biz-1', id: 'inv-1' }],
+        },
       });
 
-      const result = await service.redeem('cust-1', { rewardId: 'cr-1', method: 'code' as any });
+      const result = await service.redeem('cust-1', { rewardId: 'cr-1' });
 
-      expect(result).toHaveProperty('code');
-      expect(result.method).toBe('code');
+      expect(result.actionUrl).toBe('https://example.test/coffee');
+      expect(result.ctaLabel).toBe('Get Coffee');
+      expect(result).not.toHaveProperty('code');
+      expect(result).not.toHaveProperty('qrCode');
+      expect(mockPrisma.rewardRedemption.create).toHaveBeenCalledWith({
+        data: { rewardId: 'rw-1', customerId: 'cust-1', businessId: 'biz-1' },
+      });
+      expect(mockPrisma.analyticsEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          eventName: 'cta_click',
+          entityType: 'business',
+          entityId: 'biz-1',
+          properties: expect.objectContaining({ rewardId: 'rw-1', ctaLabel: 'Get Coffee' }),
+        }),
+      });
+    });
+
+    it('does not consume a reward when its action link is missing', async () => {
+      mockPrisma.customerReward.findFirst.mockResolvedValue({
+        id: 'cr-1', customerId: 'cust-1', rewardId: 'rw-1', usedAt: null, expiresAt: null,
+        reward: { id: 'rw-1', name: 'Free Coffee', metadata: {}, inventories: [] },
+      });
+
+      await expect(service.redeem('cust-1', { rewardId: 'cr-1' })).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('redeems platform rewards without a business inventory', async () => {
+      mockPrisma.customerReward.findFirst.mockResolvedValue({
+        id: 'cr-1', customerId: 'cust-1', rewardId: 'rw-1', usedAt: null, expiresAt: null,
+        reward: {
+          id: 'rw-1',
+          name: 'Free Coffee',
+          metadata: { affiliateLink: 'https://example.test/coffee' },
+          inventories: [],
+        },
+      });
+
+      const result = await service.redeem('cust-1', { rewardId: 'cr-1' });
+
+      expect(result.actionUrl).toBe('https://example.test/coffee');
+      expect(mockPrisma.rewardRedemption.create).not.toHaveBeenCalled();
     });
 
     it('should throw on already redeemed reward', async () => {
@@ -78,7 +130,7 @@ describe('CustomerRewardsService', () => {
         reward: { inventories: [] },
       });
 
-      await expect(service.redeem('cust-1', { rewardId: 'cr-1', method: 'qr' as any })).rejects.toThrow(BadRequestException);
+      await expect(service.redeem('cust-1', { rewardId: 'cr-1' })).rejects.toThrow(BadRequestException);
     });
 
     it('should throw on expired reward', async () => {
@@ -88,17 +140,41 @@ describe('CustomerRewardsService', () => {
         reward: { inventories: [] },
       });
 
-      await expect(service.redeem('cust-1', { rewardId: 'cr-1', method: 'qr' as any })).rejects.toThrow(BadRequestException);
+      await expect(service.redeem('cust-1', { rewardId: 'cr-1' })).rejects.toThrow(BadRequestException);
     });
   });
 
   describe('history', () => {
     it('should return redemption history', async () => {
       mockPrisma.rewardRedemption.findMany.mockResolvedValue([{ id: 'rr-1', reward: { name: 'Used' } }]);
+      mockPrisma.customerReward.findMany.mockResolvedValue([]);
 
       const result = await service.history('cust-1');
 
       expect(result).toHaveLength(1);
+    });
+
+    it('includes redeemed platform rewards without business inventory', async () => {
+      const redeemedAt = new Date();
+      mockPrisma.rewardRedemption.findMany.mockResolvedValue([]);
+      mockPrisma.customerReward.findMany.mockResolvedValue([{
+        id: 'cr-1',
+        usedAt: redeemedAt,
+        reward: { name: 'Platform reward' },
+      }]);
+
+      const result = await service.history('cust-1');
+
+      expect(result).toEqual([{
+        id: 'cr-1',
+        reward: { name: 'Platform reward' },
+        redeemedAt,
+      }]);
+      expect(mockPrisma.customerReward.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ usedAt: { not: null } }),
+        }),
+      );
     });
   });
 });

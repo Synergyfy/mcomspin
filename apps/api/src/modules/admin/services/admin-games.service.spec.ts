@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { GameStatus, GameType } from '@prisma/client';
@@ -53,6 +54,17 @@ describe('AdminGamesService', () => {
     expect(mockPrisma.reward.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ id: { in: ['reward-1'] } }) }),
     );
+  });
+
+  it('requires a business-supplied box for a business-led draft', async () => {
+    await expect(service.create({
+      name: 'Business Game',
+      type: GameType.BallDrop,
+      ledBy: 'Business',
+      fallMode: 'random',
+      status: GameStatus.Draft,
+      boxes: [{ order: 0, weight: 1, rewardSource: 'Admin' }],
+    })).rejects.toThrow(BadRequestException);
   });
 
   it('keeps the active flag in sync when publishing an edited game', async () => {

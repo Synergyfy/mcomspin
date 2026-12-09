@@ -41,6 +41,36 @@ describe('PublicService game preview', () => {
               business: { id: 'business-2', name: 'Eligible Business', businessLocations: [{ city: 'London' }] },
             }],
           }),
+          game({
+            id: 'business-legacy-location',
+            slug: 'business-legacy-location',
+            ledBy: 'Business',
+            locationRule: { scope: 'Cities', cities: ['London'] },
+            businessParticipations: [{
+              businessId: 'business-3',
+              business: {
+                id: 'business-3',
+                name: 'Legacy Location Business',
+                businessLocations: [],
+                locations: [{ city: 'London' }],
+              },
+            }],
+          }),
+          game({
+            id: 'business-all-cities',
+            slug: 'business-all-cities',
+            ledBy: 'Business',
+            locationRule: { scope: 'All', cities: [] },
+            businessParticipations: [{
+              businessId: 'business-4',
+              business: {
+                id: 'business-4',
+                name: 'Business Without Location',
+                businessLocations: [],
+                locations: [],
+              },
+            }],
+          }),
         ]),
       },
     } as any;
@@ -48,7 +78,13 @@ describe('PublicService game preview', () => {
 
     const result = await service.getActiveGames();
 
-    expect(result.map(({ slug }) => slug)).toEqual(['platform-game', 'business-inside']);
+    expect(result.map(({ slug }) => slug)).toEqual([
+      'platform-game',
+      'business-inside',
+      'business-legacy-location',
+      'business-all-cities',
+    ]);
+    expect(result[2].businesses[0].cities).toEqual(['London']);
     expect(result[0].boxes).toEqual([{ id: 'box-1', order: 0, label: 'Box 1' }]);
     expect(JSON.stringify(result)).not.toContain('weight');
     expect(JSON.stringify(result)).not.toContain('rewardId');

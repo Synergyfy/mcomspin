@@ -6,9 +6,22 @@ export class BusinessGamificationService {
   constructor(private prisma: PrismaService) {}
 
   async getGames(businessId: string) {
-    const [locations, games] = await Promise.all([
+    const [businessLocations, legacyLocations, games] = await Promise.all([
       this.prisma.businessLocation.findMany({
-        where: { businessId, isActive: true, deletedAt: null },
+        where: {
+          businessId,
+          isActive: true,
+          deletedAt: null,
+          business: { isActive: true, deletedAt: null },
+        },
+        select: { city: true },
+      }),
+      this.prisma.location.findMany({
+        where: {
+          businessId,
+          deletedAt: null,
+          business: { isActive: true, deletedAt: null },
+        },
         select: { city: true },
       }),
       this.prisma.game.findMany({
@@ -29,10 +42,14 @@ export class BusinessGamificationService {
       }),
     ]);
 
-    const cities = new Set(locations.map(({ city }) => city.trim().toLocaleLowerCase()));
+    const cities = new Set(
+      [...(businessLocations ?? []), ...(legacyLocations ?? [])]
+        .map(({ city }) => city.trim().toLocaleLowerCase())
+        .filter(Boolean),
+    );
     const eligibleGames = games.filter((game) => {
-      if (cities.size === 0) return false;
       if (game.locationRule?.scope !== 'Cities') return true;
+      if (cities.size === 0) return false;
       const eligibleCities = new Set(game.locationRule.cities.map((city) => city.trim().toLocaleLowerCase()));
       return [...cities].some((city) => eligibleCities.has(city));
     });
@@ -126,16 +143,19 @@ export class BusinessGamificationService {
     });
 
     if (status === 'Active') {
-      const requiredBoxIds = game.boxes
-        .filter((box) => box.rewardSource === 'Business')
-        .map((box) => box.id);
-      const assigned = new Set(
-        participation.rewards
-          .filter((assignment) => assignment.reward.isActive && !assignment.reward.deletedAt)
-          .map((assignment) => assignment.gameBoxId),
+      const businessBoxIds = new Set(
+        game.boxes.filter((box) => box.rewardSource === 'Business').map((box) => box.id),
       );
-      if (requiredBoxIds.some((boxId) => !assigned.has(boxId))) {
-        throw new BadRequestException('Supply an active reward for every business reward box before activating');
+      const hasActiveReward = participation.rewards.some(
+        (assignment) =>
+          businessBoxIds.has(assignment.gameBoxId) &&
+          assignment.reward.isActive &&
+          !assignment.reward.deletedAt,
+      );
+      if (!hasActiveReward) {
+        throw new BadRequestException(
+          'Assign at least one active reward to a business-supplied box before activating. Other boxes may remain empty.',
+        );
       }
     }
 

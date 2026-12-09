@@ -159,11 +159,15 @@ export function useDeleteAdminCampaign() {
 
 /* ─── Analytics ─── */
 
-export function useAdminAnalytics() {
+export function useAdminAnalytics(params?: {
+  period?: string;
+  from?: string;
+  to?: string;
+}) {
   return useQuery({
-    queryKey: adminKeys.analytics,
+    queryKey: [...adminKeys.analytics, params ?? {}],
     queryFn: () =>
-      api.get('/admin/analytics').then((r) => r.data.data ?? r.data),
+      api.get('/admin/analytics', { params }).then((r) => r.data.data ?? r.data),
   });
 }
 

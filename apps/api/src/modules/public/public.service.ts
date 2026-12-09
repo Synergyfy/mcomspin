@@ -264,6 +264,10 @@ export class PublicService {
                   where: { isActive: true, deletedAt: null },
                   select: { city: true },
                 },
+                locations: {
+                  where: { deletedAt: null },
+                  select: { city: true },
+                },
               },
             },
           },
@@ -274,7 +278,7 @@ export class PublicService {
 
     const eligibleParticipations = game.ledBy === 'Business'
       ? game.businessParticipations.filter(({ business }) =>
-          this.hasEligibleBusinessLocation(business.businessLocations, game.locationRule),
+          this.hasEligibleBusinessLocation(this.getBusinessCities(business), game.locationRule),
         )
       : [];
     const participation = businessId
@@ -296,7 +300,7 @@ export class PublicService {
       businesses: eligibleParticipations.map(({ business }) => ({
         id: business.id,
         name: business.name,
-        cities: business.businessLocations.map(({ city }) => city),
+        cities: this.getBusinessCities(business),
       })),
       boxes: this.getPublicGameBoxes(game),
     };
@@ -335,6 +339,10 @@ export class PublicService {
                   where: { isActive: true, deletedAt: null },
                   select: { city: true },
                 },
+                locations: {
+                  where: { deletedAt: null },
+                  select: { city: true },
+                },
               },
             },
           },
@@ -345,7 +353,7 @@ export class PublicService {
     return games.flatMap((game) => {
       const eligibleParticipations = game.ledBy === 'Business'
         ? game.businessParticipations.filter(({ business }) =>
-            this.hasEligibleBusinessLocation(business.businessLocations, game.locationRule),
+            this.hasEligibleBusinessLocation(this.getBusinessCities(business), game.locationRule),
           )
         : [];
       if (game.ledBy === 'Business' && eligibleParticipations.length === 0) return [];
@@ -367,22 +375,31 @@ export class PublicService {
         businesses: eligibleParticipations.map(({ business }) => ({
           id: business.id,
           name: business.name,
-          cities: business.businessLocations.map(({ city }) => city),
+          cities: this.getBusinessCities(business),
         })),
       }];
     });
   }
 
   private hasEligibleBusinessLocation(
-    locations: Array<{ city: string }>,
+    locations: string[],
     locationRule: { scope: string; cities: string[] } | null,
   ) {
-    const cities = new Set(locations.map(({ city }) => city.trim().toLocaleLowerCase()));
-    if (cities.size === 0) return false;
+    const cities = new Set(locations.map((city) => city.trim().toLocaleLowerCase()));
     if (locationRule?.scope !== 'Cities') return true;
+    if (cities.size === 0) return false;
 
     const eligibleCities = new Set(locationRule.cities.map((city) => city.trim().toLocaleLowerCase()));
     return [...cities].some((city) => eligibleCities.has(city));
+  }
+
+  private getBusinessCities(business: {
+    businessLocations?: Array<{ city: string }> | null;
+    locations?: Array<{ city: string }> | null;
+  }) {
+    return [...(business.businessLocations ?? []), ...(business.locations ?? [])]
+      .map(({ city }) => city)
+      .filter(Boolean);
   }
 
   private getPublicGameBoxes(game: {

@@ -2,24 +2,26 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCustomerDashboard, useCustomerReward, useCustomerRewards } from '@/services/customer';
-import QRCode from '@/components/QRCode';
+import { useCustomerDashboard, useCustomerReward, useCustomerRewards, useRedeemReward } from '@/services/customer';
 import { 
   Gift, 
   Clock, 
   Search, 
   ChevronRight, 
   Sparkles,
-  X
+  X,
+  ExternalLink
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MyRewardsPage() {
   const { data: walletData, isLoading, isError } = useCustomerRewards();
   const { data: dashboard } = useCustomerDashboard();
+  const redeemMutation = useRedeemReward();
   const [filter, setFilter] = useState<'all' | 'unclaimed' | 'expiring'>('all');
   const [selectedReward, setSelectedReward] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [rewardActionError, setRewardActionError] = useState<string | null>(null);
   const {
     data: selectedRewardDetails,
     isLoading: detailsLoading,
@@ -37,7 +39,7 @@ export default function MyRewardsPage() {
       return {
         id: item.id,
         title: reward.name || '',
-        provider: business.name || 'Business details unavailable',
+        provider: business.name || 'Platform reward',
         type: reward.type?.toLowerCase() || '',
         value: reward.value ?? '',
         details: reward.description || '',
@@ -46,6 +48,28 @@ export default function MyRewardsPage() {
       };
     });
   }, [walletData]);
+  const handleRewardAction = () => {
+    if (!selectedReward || !selectedRewardDetails?.actionUrl || selectedReward.status !== 'active') return;
+
+    setRewardActionError(null);
+    redeemMutation.mutate(
+      { rewardId: selectedReward.id },
+      {
+        onSuccess: (result: any) => {
+          if (typeof result?.actionUrl === 'string') {
+            window.location.assign(result.actionUrl);
+          } else {
+            setRewardActionError('This reward has no valid action link configured.');
+          }
+        },
+        onError: (reason: any) => setRewardActionError(
+          reason?.response?.data?.message
+            ?? reason?.response?.data?.error?.message
+            ?? 'Could not redeem this reward. Please try again.',
+        ),
+      },
+    );
+  };
   const featuredCampaign = (dashboard as {
     featuredCampaigns?: Array<{ name?: string; description?: string | null }>;
   } | undefined)?.featuredCampaigns?.[0];
@@ -156,7 +180,10 @@ export default function MyRewardsPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 key={reward.id}
-                onClick={() => setSelectedReward(reward)}
+                onClick={() => {
+                  setRewardActionError(null);
+                  setSelectedReward(reward);
+                }}
                 className="group relative bg-white border border-stone-100 rounded-[2.5rem] p-8 shadow-sm hover:shadow-xl hover:border-orange-200 transition-all cursor-pointer overflow-hidden flex flex-col justify-between aspect-[4/5] sm:aspect-auto sm:min-h-[320px]"
               >
                 {/* Visual Flair */}
@@ -284,38 +311,32 @@ export default function MyRewardsPage() {
                   </p>
                 </div>
 
-                {/* Vault Key Section */}
-                <div className="bg-stone-50 border border-stone-100 rounded-[2.5rem] p-8 flex flex-col items-center gap-6 shadow-inner">
-                  <div className="w-40 h-40 bg-white border border-stone-100 rounded-[2rem] p-3 flex items-center justify-center shadow-sm">
-                    {detailsLoading ? (
-                      <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
-                    ) : detailsError ? (
-                      <p className="text-xs text-red-600">Could not load this reward pass.</p>
-                    ) : selectedRewardDetails?.qrData ? (
-                      <QRCode value={selectedRewardDetails.qrData} size={130} />
-                    ) : (
-                      <p className="text-xs text-stone-500">QR code unavailable</p>
-                    )}
-                  </div>
-                  <div className="text-center space-y-2">
-                    <p className="text-[10px] font-black text-stone-300 uppercase tracking-[0.3em]">Vault Access Code</p>
-                    <p className="text-3xl font-mono font-black text-stone-900 tracking-tight">
-                      {detailsLoading ? 'Loading…' : selectedRewardDetails?.voucherCode ?? 'Voucher code unavailable'}
-                    </p>
-                  </div>
+                {/* Reward CTA */}
+                <div className="bg-stone-50 border border-stone-100 rounded-[2.5rem] p-8 flex flex-col items-center gap-4 shadow-inner text-center">
+                  {detailsLoading ? (
+                    <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                  ) : detailsError ? (
+                    <p className="text-sm text-red-600">Could not load this reward. Please try again.</p>
+                  ) : selectedRewardDetails?.actionUrl ? (
+                    <>
+                      <p className="text-sm text-stone-600">Use this button to open the reward link. The reward will be marked as redeemed.</p>
+                      {rewardActionError && <p className="text-sm text-red-600">{rewardActionError}</p>}
+                      <button
+                        onClick={handleRewardAction}
+                        disabled={redeemMutation.isPending || selectedReward.status !== 'active'}
+                        className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-stone-300 text-white py-4 rounded-2xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-orange-500/20 flex items-center justify-center gap-2"
+                      >
+                        {redeemMutation.isPending ? 'Opening reward…' : selectedRewardDetails.ctaLabel || 'Get Now'}
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm text-stone-600">This reward has no action link configured. Please contact the game administrator.</p>
+                  )}
                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-row gap-3">
-                  {selectedReward.status === 'active' && (
-                    <Link
-                      href={`/customer/redeem?rewardId=${selectedReward.id}`}
-                      className="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-[20px] text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-orange-500/20 text-center flex items-center justify-center gap-2"
-                    >
-                      Redeem Reward
-                      <ChevronRight className="w-4 h-4" />
-                    </Link>
-                  )}
                   <button 
                     onClick={() => setSelectedReward(null)}
                     className="flex-1 border border-stone-100 hover:border-stone-900 text-stone-900 py-5 rounded-[20px] text-xs font-black uppercase tracking-[0.2em] transition-all"

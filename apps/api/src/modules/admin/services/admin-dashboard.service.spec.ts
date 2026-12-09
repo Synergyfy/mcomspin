@@ -26,7 +26,7 @@ describe('AdminDashboardService', () => {
     mockPrisma.user.count.mockResolvedValueOnce(500);
     mockPrisma.gameSession.count.mockResolvedValueOnce(1200);
     mockPrisma.customerReward.count.mockResolvedValueOnce(300);
-    mockPrisma.rewardRedemption.count.mockResolvedValueOnce(150);
+    mockPrisma.customerReward.count.mockResolvedValueOnce(150);
 
     const result = await service.getDashboard();
 
@@ -39,6 +39,9 @@ describe('AdminDashboardService', () => {
       rewardsRedeemed: 150,
       redemptionRate: 50,
     });
+    expect(mockPrisma.customerReward.count).toHaveBeenNthCalledWith(2, {
+      where: { usedAt: { not: null } },
+    });
   });
 
   it('should return 0 redemption rate when no rewards issued', async () => {
@@ -47,7 +50,6 @@ describe('AdminDashboardService', () => {
     mockPrisma.user.count.mockResolvedValue(0);
     mockPrisma.gameSession.count.mockResolvedValue(0);
     mockPrisma.customerReward.count.mockResolvedValue(0);
-    mockPrisma.rewardRedemption.count.mockResolvedValue(0);
 
     const result = await service.getDashboard();
     expect(result.redemptionRate).toBe(0);
