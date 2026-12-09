@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CustomerRedeemDto } from '../dto/customer-redeem.dto';
 
@@ -13,7 +13,7 @@ export class CustomerRewardsService {
     });
     if (!customerReward) throw new NotFoundException('Reward not found');
 
-    const code = `MCS-${customerReward.reward.name.substring(0, 3).toUpperCase()}-${customerReward.id.slice(0, 8)}`;
+    const { actionUrl, ctaLabel } = this.getActionDetails(customerReward.reward.metadata);
 
     return {
       id: customerReward.id,
@@ -22,8 +22,8 @@ export class CustomerRewardsService {
       expiresAt: customerReward.expiresAt,
       status: customerReward.usedAt ? 'redeemed' : (customerReward.expiresAt && customerReward.expiresAt < new Date() ? 'expired' : 'active'),
       business: customerReward.reward.inventories[0]?.business ?? null,
-      qrData: code,
-      voucherCode: code,
+      actionUrl,
+      ctaLabel,
     };
   }
 
@@ -68,6 +68,11 @@ export class CustomerRewardsService {
       throw new BadRequestException('Reward has expired');
     }
 
+    const { actionUrl, ctaLabel } = this.getActionDetails(customerReward.reward.metadata);
+    if (!actionUrl) {
+      throw new BadRequestException('This reward has no valid action link configured');
+    }
+
     const inventory = customerReward.reward.inventories[0];
     const businessId = inventory?.businessId;
 
@@ -77,13 +82,15 @@ export class CustomerRewardsService {
         data: { usedAt: new Date() },
       });
 
-      await tx.rewardRedemption.create({
-        data: {
-          rewardId: customerReward.rewardId,
-          customerId,
-          businessId: businessId ?? undefined,
-        },
-      });
+      if (businessId) {
+        await tx.rewardRedemption.create({
+          data: {
+            rewardId: customerReward.rewardId,
+            customerId,
+            businessId,
+          },
+        });
+      }
 
       if (inventory) {
         await tx.rewardInventory.update({
@@ -101,28 +108,90 @@ export class CustomerRewardsService {
           entityId: customerReward.id,
         },
       });
-    });
 
-    const code = `MCS-${customerReward.reward.name.substring(0, 3).toUpperCase()}-${customerReward.id.slice(0, 8)}`;
+      const sessionId =
+        customerReward.metadata &&
+        typeof customerReward.metadata === 'object' &&
+        !Array.isArray(customerReward.metadata) &&
+        typeof customerReward.metadata.sessionId === 'string'
+          ? customerReward.metadata.sessionId
+          : null;
+      await tx.analyticsEvent.create({
+        data: {
+          eventName: 'cta_click',
+          entityType: businessId ? 'business' : 'reward',
+          entityId: businessId ?? customerReward.rewardId,
+          customerId,
+          sessionId,
+          properties: {
+            rewardId: customerReward.rewardId,
+            rewardName: customerReward.reward.name,
+            ctaLabel,
+          },
+        },
+      });
+    });
 
     return {
       id: customerReward.id,
       reward: customerReward.reward,
-      method: dto.method,
-      code: dto.method === 'code' ? code : null,
-      qrCode: dto.method === 'qr' ? code : null,
-      expiredAt: customerReward.expiresAt,
+      actionUrl,
+      ctaLabel,
+      expiresAt: customerReward.expiresAt,
       businessId,
     };
   }
 
   async history(customerId: string) {
-    const redemptions = await this.prisma.rewardRedemption.findMany({
-      where: { customerId },
-      include: { reward: true },
-      orderBy: { redeemedAt: 'desc' },
-    });
+    const [redemptions, platformRewardRedemptions] = await Promise.all([
+      this.prisma.rewardRedemption.findMany({
+        where: { customerId },
+        include: { reward: true },
+        orderBy: { redeemedAt: 'desc' },
+      }),
+      this.prisma.customerReward.findMany({
+        where: {
+          customerId,
+          usedAt: { not: null },
+          reward: { inventories: { none: {} } },
+        },
+        include: { reward: true },
+        orderBy: { usedAt: 'desc' },
+      }),
+    ]);
 
-    return redemptions;
+    const platformRedemptionHistory = platformRewardRedemptions.flatMap((customerReward) =>
+      customerReward.usedAt
+        ? [{
+          id: customerReward.id,
+          reward: customerReward.reward,
+          redeemedAt: customerReward.usedAt,
+        }]
+        : [],
+    );
+
+    return [
+      ...redemptions,
+      ...platformRedemptionHistory,
+    ].sort((a, b) => new Date(b.redeemedAt).getTime() - new Date(a.redeemedAt).getTime());
+  }
+
+  private getActionDetails(metadata: unknown): { actionUrl: string | null; ctaLabel: string } {
+    const values = metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+      ? metadata as Record<string, unknown>
+      : {};
+    const rawUrl = typeof values.affiliateLink === 'string' ? values.affiliateLink.trim() : '';
+    let actionUrl: string | null = null;
+    if (rawUrl) {
+      try {
+        const parsedUrl = new URL(rawUrl);
+        if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') actionUrl = rawUrl;
+      } catch {
+        actionUrl = null;
+      }
+    }
+    const rawLabel = typeof values.ctaLabel === 'string' ? values.ctaLabel.trim() : '';
+
+    return { actionUrl, ctaLabel: rawLabel || 'Get Now' };
   }
 }

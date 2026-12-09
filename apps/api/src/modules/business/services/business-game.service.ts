@@ -13,15 +13,13 @@ export class BusinessGameService {
     });
     if (!config) return null;
 
-    const gameCampaigns = await this.prisma.gameCampaign.findMany({
-      where: { gameId: config.gameId },
-      include: { campaign: { select: { id: true, name: true } } },
-    });
-
     return {
       ...config,
-      config: config.config ?? {},
-      gameCampaigns,
+      config: this.withoutPhysics(config.config),
+      game: config.game
+        ? { ...config.game, metadata: this.withoutAdminConfig(config.game.metadata) }
+        : config.game,
+      gameCampaigns: [],
     };
   }
 
@@ -49,41 +47,26 @@ export class BusinessGameService {
     }
 
     const updateData: Record<string, any> = {};
-    if (dto.config !== undefined) updateData.config = dto.config;
+    if (dto.config !== undefined) updateData.config = this.withoutPhysics(dto.config);
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
-
-    if (dto.campaignIds !== undefined) {
-      // Find all campaigns owned by this business
-      const businessCampaigns = await this.prisma.campaign.findMany({
-        where: {
-          businesses: { some: { businessId } },
-        },
-        select: { id: true },
-      });
-      const businessCampaignIds = businessCampaigns.map((c) => c.id);
-
-      // Only delete game campaigns that are for this game AND belong to this business's campaigns
-      await this.prisma.gameCampaign.deleteMany({
-        where: {
-          gameId: game.id,
-          campaignId: { in: businessCampaignIds },
-        },
-      });
-
-      if (dto.campaignIds.length > 0) {
-        await this.prisma.gameCampaign.createMany({
-          data: dto.campaignIds.map((campaignId) => ({
-            gameId: game.id,
-            campaignId,
-            maxPlaysPerCustomer: null, // null = no per-campaign cap; rely on config daily/weekly limits
-          })),
-        });
-      }
-    }
 
     return this.prisma.gameConfig.update({
       where: { id: config.id },
       data: updateData,
     });
+  }
+
+  private withoutPhysics(config: unknown): unknown {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return config ?? {};
+    const businessConfig = { ...(config as Record<string, unknown>) };
+    delete businessConfig.physics;
+    return businessConfig;
+  }
+
+  private withoutAdminConfig(metadata: unknown): unknown {
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return metadata;
+    const publicMetadata = { ...(metadata as Record<string, unknown>) };
+    delete publicMetadata.adminConfig;
+    return publicMetadata;
   }
 }

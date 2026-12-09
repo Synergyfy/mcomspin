@@ -12,12 +12,6 @@ export class CustomerBusinessesService {
         locations: { take: 1, include: { storefrontCluster: { include: { highStreet: { include: { borough: true } } } } } },
         businessLocations: { include: { highStreet: { include: { borough: true } } } },
         hours: true,
-        campaigns: {
-          where: { campaign: { status: 'Active', isPublic: true, deletedAt: null } },
-          include: { campaign: { include: { rewards: true } } },
-          take: 5,
-          orderBy: { joinedAt: 'desc' },
-        },
         rewards: {
           where: { isActive: true },
           include: { reward: true },

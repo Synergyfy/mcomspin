@@ -67,6 +67,148 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('refreshToken');
     });
 
+    describe('loginWithMcom', () => {
+      it('provisions a CHS customer with the mapped local role', async () => {
+        mockPrisma.role.upsert.mockResolvedValue({ id: 'role-customer' });
+        mockPrisma.user.findUnique
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({
+            ...mockUser,
+            id: 'chs-user-1',
+            email: 'customer@example.com',
+          });
+        mockPrisma.user.create.mockResolvedValue({
+          id: 'chs-user-1',
+          email: 'customer@example.com',
+        });
+        mockPrisma.session.create.mockResolvedValue({});
+        (bcrypt.hash as jest.Mock).mockResolvedValue('random-password-hash');
+
+        const result = await service.loginWithMcom({
+          id: 'central-user-1',
+          email: 'Customer@Example.com',
+          name: 'Central Customer',
+          profileType: 'CUSTOMER',
+        });
+
+        expect(mockPrisma.user.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            chsId: 'central-user-1',
+            externalSource: 'CHS',
+            email: 'customer@example.com',
+            firstName: 'Central',
+            lastName: 'Customer',
+            isEmailVerified: true,
+            roles: { create: { roleId: 'role-customer' } },
+          }),
+        });
+        expect(mockPrisma.role.upsert).toHaveBeenCalledWith({
+          where: { name: 'Customer' },
+          update: {},
+          create: { name: 'Customer', isSystem: true },
+        });
+        expect(result).toHaveProperty('accessToken');
+      });
+
+      it('preserves a locally assigned SuperAdmin role when the account signs in through CHS', async () => {
+        mockPrisma.role.upsert.mockResolvedValue({ id: 'role-customer' });
+        mockPrisma.user.findUnique
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({
+            ...mockUser,
+            id: 'local-admin',
+            roles: [{ roleId: 'role-superadmin', role: { name: 'SuperAdmin' } }],
+          })
+          .mockResolvedValueOnce({
+            ...mockUser,
+            id: 'local-admin',
+            roles: [
+              { role: { name: 'Customer', permissions: [] } },
+              { role: { name: 'SuperAdmin', permissions: [] } },
+            ],
+          });
+        mockPrisma.user.update.mockResolvedValue({
+          id: 'local-admin',
+          email: 'admin@example.com',
+        });
+        mockPrisma.session.create.mockResolvedValue({});
+
+        await service.loginWithMcom({
+          id: 'central-admin-1',
+          email: 'admin@example.com',
+          role: 'CUSTOMER',
+        });
+
+        expect(mockPrisma.user.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              roles: {
+                deleteMany: {},
+                create: [{ roleId: 'role-customer' }, { roleId: 'role-superadmin' }],
+              },
+            }),
+          }),
+        );
+      });
+
+      it('creates a local business for a CHS business owner', async () => {
+        mockPrisma.role.upsert.mockResolvedValue({ id: 'role-business-owner' });
+        mockPrisma.user.findUnique
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({
+            ...mockUser,
+            id: 'local-user-1',
+            email: 'owner@example.com',
+          });
+        mockPrisma.user.create.mockResolvedValue({
+          id: 'local-user-1',
+          email: 'owner@example.com',
+        });
+        mockPrisma.business.findUnique.mockResolvedValue(null);
+        mockPrisma.business.findFirst.mockResolvedValue(null);
+        mockPrisma.business.create.mockResolvedValue({ id: 'local-business-1' });
+        mockPrisma.session.create.mockResolvedValue({});
+        (bcrypt.hash as jest.Mock).mockResolvedValue('random-password-hash');
+
+        await service.loginWithMcom({
+          id: 'central-user-1',
+          email: 'Owner@Example.com',
+          role: 'BUSINESS',
+          profileType: 'BUSINESS',
+          businessId: 'central-business-1',
+          businessProfile: {
+            businessName: 'Acme Coffee',
+            businessType: 'Limited Company',
+            email: 'hello@acme.example',
+            phone: '+442012345678',
+            website: 'https://acme.example',
+          },
+        });
+
+        expect(mockPrisma.business.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            chsBusinessId: 'central-business-1',
+            externalSource: 'CHS',
+            ownerId: 'local-user-1',
+            name: 'Acme Coffee',
+            slug: 'acme-coffee-local-us',
+            contactEmail: 'hello@acme.example',
+            contactPhone: '+442012345678',
+            websiteUrl: 'https://acme.example',
+          }),
+        });
+      });
+
+      it('rejects CHS identities with unsupported roles', async () => {
+        await expect(
+          service.loginWithMcom({ email: 'user@example.com', role: 'Unknown' }),
+        ).rejects.toThrow(UnauthorizedException);
+        expect(mockPrisma.role.upsert).not.toHaveBeenCalled();
+      });
+    });
+
     it('should throw UnauthorizedException for wrong password', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);

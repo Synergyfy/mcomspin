@@ -69,12 +69,17 @@ describe('AdminBusinessesService', () => {
     it('should approve business verification', async () => {
       mockPrisma.business.findUnique.mockResolvedValue(mockBusiness);
       mockPrisma.businessVerification.upsert.mockResolvedValue({ status: 'Verified' });
+      mockPrisma.business.update.mockResolvedValue({ ...mockBusiness, isActive: true });
 
       await service.updateStatus('biz-1', { action: BusinessAction.Approve });
 
       expect(mockPrisma.businessVerification.upsert).toHaveBeenCalledWith(
         expect.objectContaining({ where: { businessId: 'biz-1' }, update: { status: 'Verified' } }),
       );
+      expect(mockPrisma.business.update).toHaveBeenCalledWith({
+        where: { id: 'biz-1' },
+        data: { isActive: true },
+      });
     });
 
     it('should suspend business', async () => {

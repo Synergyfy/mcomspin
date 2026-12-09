@@ -25,7 +25,7 @@ export class AdminBusinessesService {
         include: {
           owner: { select: { id: true, firstName: true, lastName: true, email: true } },
           verification: true,
-          _count: { select: { campaigns: true, rewards: true } },
+          _count: { select: { rewards: true } },
         },
         skip: (page - 1) * limit,
         take: limit,
@@ -46,7 +46,7 @@ export class AdminBusinessesService {
         membership: true,
         locations: { where: { deletedAt: null } },
         staff: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
-        _count: { select: { campaigns: true, rewards: true, locations: true } },
+        _count: { select: { rewards: true, locations: true } },
       },
     });
     if (!business) throw new NotFoundException('Business not found');
@@ -59,10 +59,16 @@ export class AdminBusinessesService {
 
     switch (dto.action) {
       case BusinessAction.Approve:
-        await this.prisma.businessVerification.upsert({
-          where: { businessId: id },
-          update: { status: 'Verified' },
-          create: { businessId: id, status: 'Verified' },
+        await this.prisma.$transaction(async (tx) => {
+          await tx.businessVerification.upsert({
+            where: { businessId: id },
+            update: { status: 'Verified' },
+            create: { businessId: id, status: 'Verified' },
+          });
+          await tx.business.update({
+            where: { id },
+            data: { isActive: true },
+          });
         });
         break;
       case BusinessAction.Suspend:

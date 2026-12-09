@@ -1,32 +1,11 @@
-import { IsOptional, IsString, IsObject, IsBoolean, IsNumber } from 'class-validator';
+import { PartialType } from '@nestjs/swagger';
+import { IsObject, IsOptional } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { CreateGameDto } from './create-game.dto';
 
-export class UpdateGameDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  name?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiPropertyOptional()
+export class UpdateGameDto extends PartialType(CreateGameDto) {
+  @ApiPropertyOptional({ description: 'Legacy advanced physics/visual configuration.' })
   @IsOptional()
   @IsObject()
-  config?: {
-    ballSpeed?: string;
-    physicsStrength?: number;
-    boxOptions?: number[];
-    shuffleEnabled?: boolean;
-    shuffleDuration?: number;
-    soundEnabled?: boolean;
-    animationEnabled?: boolean;
-  };
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
+  config?: Record<string, unknown>;
 }

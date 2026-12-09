@@ -2,13 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Gift, 
   Gamepad2, 
-  Wallet, 
-  Heart, 
   History,
   User,
   LayoutDashboard,
@@ -16,18 +14,16 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  Trophy,
-  Bell
+  Bell,
+  LogOut
 } from 'lucide-react';
 import { AuthProxy } from '../proxy';
+import { useLogout } from '@/services/auth';
 
 const navItems = [
   { name: 'Overview', href: '/customer', icon: LayoutDashboard },
   { name: 'My Rewards', href: '/customer/my-rewards', icon: Gift },
   { name: 'Active Games', href: '/customer/active-games', icon: Gamepad2 },
-  { name: 'Reward Wallet', href: '/customer/wallet', icon: Wallet },
-  { name: 'Favorite Businesses', href: '/customer/favorites', icon: Heart },
-  { name: 'Leaderboard', href: '/customer/leaderboard', icon: Trophy },
   { name: 'Notifications', href: '/customer/notifications', icon: Bell },
   { name: 'Activity History', href: '/customer/history', icon: History },
 ];
@@ -38,8 +34,17 @@ export default function CustomerLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const logoutMutation = useLogout();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
+  const currentPage = pathname === '/customer/profile'
+    ? 'Profile'
+    : navItems.find((item) => item.href === pathname)?.name ?? 'Dashboard';
+
+  const handleLogout = () => {
+    logoutMutation.mutate(undefined, { onSettled: () => router.replace('/auth') });
+  };
 
   // Auto-collapse sidebar when entering the game screen
   useEffect(() => {
@@ -60,12 +65,25 @@ export default function CustomerLayout({
           <span className="w-3 h-3 bg-[#f97316] rounded-full shadow-[0_0_10px_rgba(249,115,22,0.4)]" />
           <span className="font-display font-bold text-lg tracking-tight text-[#1a1a1a]">MComSpin</span>
         </Link>
-        <button 
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="p-2 -mr-2 text-[#666] hover:text-[#1a1a1a] transition-colors"
-        >
-          {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={logoutMutation.isPending}
+            className="p-2 text-[#666] hover:text-[#f97316] transition-colors disabled:opacity-50"
+            title="Log out"
+            aria-label="Log out"
+          >
+            <LogOut size={20} />
+          </button>
+          <button 
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className="p-2 -mr-2 text-[#666] hover:text-[#1a1a1a] transition-colors"
+            aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+          >
+            {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Bottom Tab Navigation */}
@@ -214,7 +232,21 @@ export default function CustomerLayout({
         {/* Glow backgrounds for that "alive" feel */}
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-b from-[#f97316]/[0.02] to-transparent rounded-full blur-[150px] pointer-events-none" />
         <div className="absolute bottom-20 left-[-100px] w-[400px] h-[400px] bg-gradient-to-t from-[#f97316]/[0.02] to-transparent rounded-full blur-[120px] pointer-events-none" />
-        
+
+        <header className="hidden md:flex sticky top-0 z-30 h-16 items-center justify-between border-b border-[#eee] bg-white/90 px-6 backdrop-blur-xl">
+          <h1 className="text-sm font-semibold text-[#1a1a1a]">{currentPage}</h1>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={logoutMutation.isPending}
+            className="rounded-lg p-2 text-[#888] transition-colors hover:bg-orange-50 hover:text-[#f97316] disabled:opacity-50"
+            title="Log out"
+            aria-label="Log out"
+          >
+            <LogOut size={20} />
+          </button>
+        </header>
+
         <div className="max-w-6xl mx-auto p-4 md:p-8 relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 10 }}

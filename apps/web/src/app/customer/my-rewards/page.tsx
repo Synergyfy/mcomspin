@@ -2,25 +2,31 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCustomerRewards } from '@/services/customer';
-import QRCode from '@/components/QRCode';
+import { useCustomerDashboard, useCustomerReward, useCustomerRewards, useRedeemReward } from '@/services/customer';
 import { 
   Gift, 
   Clock, 
   Search, 
   ChevronRight, 
   Sparkles,
-  Ticket,
-  ExternalLink,
-  X
+  X,
+  ExternalLink
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MyRewardsPage() {
-  const { data: walletData, isLoading } = useCustomerRewards();
+  const { data: walletData, isLoading, isError } = useCustomerRewards();
+  const { data: dashboard } = useCustomerDashboard();
+  const redeemMutation = useRedeemReward();
   const [filter, setFilter] = useState<'all' | 'unclaimed' | 'expiring'>('all');
   const [selectedReward, setSelectedReward] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [rewardActionError, setRewardActionError] = useState<string | null>(null);
+  const {
+    data: selectedRewardDetails,
+    isLoading: detailsLoading,
+    isError: detailsError,
+  } = useCustomerReward(selectedReward?.id ?? '');
 
   const walletList = React.useMemo(() => {
     if (!walletData || typeof walletData !== 'object') return [];
@@ -30,23 +36,43 @@ export default function MyRewardsPage() {
     return [...available, ...redeemed, ...expired].map((item: any) => {
       const reward = item.reward || {};
       const business = reward.inventories?.[0]?.business || {};
-      const code = `MCS-${(reward.name || '').substring(0, 3).toUpperCase()}-${item.id.slice(0, 8)}`;
       return {
         id: item.id,
         title: reward.name || '',
-        provider: business.name || 'MCOM Partner',
-        providerLogo: business.logoUrl || 'MA',
-        type: reward.type?.toLowerCase() || 'voucher',
-        value: reward.value || '',
+        provider: business.name || 'Platform reward',
+        type: reward.type?.toLowerCase() || '',
+        value: reward.value ?? '',
         details: reward.description || '',
-        code: code,
-        qrCode: code,
         expiresAt: item.expiresAt,
-        expiry: item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'N/A',
         status: item.status,
       };
     });
   }, [walletData]);
+  const handleRewardAction = () => {
+    if (!selectedReward || !selectedRewardDetails?.actionUrl || selectedReward.status !== 'active') return;
+
+    setRewardActionError(null);
+    redeemMutation.mutate(
+      { rewardId: selectedReward.id },
+      {
+        onSuccess: (result: any) => {
+          if (typeof result?.actionUrl === 'string') {
+            window.location.assign(result.actionUrl);
+          } else {
+            setRewardActionError('This reward has no valid action link configured.');
+          }
+        },
+        onError: (reason: any) => setRewardActionError(
+          reason?.response?.data?.message
+            ?? reason?.response?.data?.error?.message
+            ?? 'Could not redeem this reward. Please try again.',
+        ),
+      },
+    );
+  };
+  const featuredCampaign = (dashboard as {
+    featuredCampaigns?: Array<{ name?: string; description?: string | null }>;
+  } | undefined)?.featuredCampaigns?.[0];
 
   // Filter logic
   const filteredRewards = walletList.filter((reward: any) => {
@@ -62,7 +88,7 @@ export default function MyRewardsPage() {
   });
 
   const getExpiryLabel = (reward: any) => {
-    if (!reward.expiresAt || reward.expiresAt === 'N/A') return 'No expiry';
+    if (!reward.expiresAt) return 'Expiration not provided';
     const diffMs = new Date(reward.expiresAt).getTime() - Date.now();
     if (diffMs < 0) return 'Expired';
     const diffDays = Math.floor(diffMs / 86400000);
@@ -81,7 +107,7 @@ export default function MyRewardsPage() {
           <p className="text-[10px] font-black tracking-[0.3em] text-orange-500 uppercase">Inventory</p>
           <h1 className="text-3xl md:text-4xl font-black text-stone-900 tracking-tight uppercase">My Rewards</h1>
           <p className="text-stone-500 text-sm max-w-md font-medium">
-            Manage your collection of unclaimed prizes and exclusive partner offers.
+            Review rewards earned through your account and their current status.
           </p>
         </div>
         
@@ -89,12 +115,14 @@ export default function MyRewardsPage() {
         <div className="flex items-center gap-4 bg-white border border-stone-100 rounded-[2rem] px-8 py-5 shadow-sm">
           <div className="text-center">
             <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Total</p>
-            <p className="text-2xl font-black text-stone-900 leading-tight">{walletList.length}</p>
+            <p className="text-2xl font-black text-stone-900 leading-tight">{isError ? '—' : walletList.length}</p>
           </div>
           <div className="w-px h-10 bg-stone-100" />
           <div className="text-center">
             <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Active</p>
-            <p className="text-2xl font-black text-orange-500 leading-tight">{walletList.filter((r: any) => r.status === 'active').length}</p>
+            <p className="text-2xl font-black text-orange-500 leading-tight">
+              {isError ? '—' : walletList.filter((r: any) => r.status === 'active').length}
+            </p>
           </div>
         </div>
       </header>
@@ -140,6 +168,10 @@ export default function MyRewardsPage() {
             <div className="col-span-full flex items-center justify-center py-20">
               <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
             </div>
+          ) : isError ? (
+            <p className="col-span-full py-16 text-center text-sm text-red-600">Could not load your rewards. Please try again.</p>
+          ) : isError ? (
+            <p className="col-span-full py-16 text-center text-sm text-red-600">Could not load your rewards. Please try again.</p>
           ) : filteredRewards.length > 0 ? (
             filteredRewards.map((reward: any) => (
               <motion.div
@@ -148,7 +180,10 @@ export default function MyRewardsPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 key={reward.id}
-                onClick={() => setSelectedReward(reward)}
+                onClick={() => {
+                  setRewardActionError(null);
+                  setSelectedReward(reward);
+                }}
                 className="group relative bg-white border border-stone-100 rounded-[2.5rem] p-8 shadow-sm hover:shadow-xl hover:border-orange-200 transition-all cursor-pointer overflow-hidden flex flex-col justify-between aspect-[4/5] sm:aspect-auto sm:min-h-[320px]"
               >
                 {/* Visual Flair */}
@@ -162,7 +197,7 @@ export default function MyRewardsPage() {
                     {reward.status === 'active' && (
                       <span className="flex items-center gap-1.5 text-[9px] font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full uppercase tracking-widest">
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
-                        Live
+                        Available
                       </span>
                     )}
                   </div>
@@ -188,14 +223,20 @@ export default function MyRewardsPage() {
                     </div>
                   </div>
                   
-                  <Link 
-                    href={`/customer/redeem?rewardId=${reward.id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full bg-stone-900 hover:bg-orange-500 text-white py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 shadow-lg shadow-stone-200"
-                  >
-                    Redeem Reward
-                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  </Link>
+                  {reward.status === 'active' ? (
+                    <Link
+                      href={`/customer/redeem?rewardId=${reward.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full bg-stone-900 hover:bg-orange-500 text-white py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 shadow-lg shadow-stone-200"
+                    >
+                      Redeem Reward
+                      <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </Link>
+                  ) : (
+                    <p className="text-center text-[10px] font-black uppercase tracking-widest text-stone-400">
+                      {reward.status === 'redeemed' ? 'Already redeemed' : 'Not available'}
+                    </p>
+                  )}
                 </div>
 
                 {/* Status Overlay for Redeemed */}
@@ -253,7 +294,7 @@ export default function MyRewardsPage() {
               <div className="h-48 bg-gradient-to-br from-orange-400 to-orange-600 p-8 flex flex-col justify-end relative overflow-hidden">
                 <Sparkles className="absolute top-4 right-8 w-24 h-24 text-white/20" />
                 <div className="relative z-10 space-y-1">
-                  <span className="text-[10px] font-black text-white/70 uppercase tracking-[0.3em]">Exclusive Partner Offer</span>
+                  <span className="text-[10px] font-black text-white/70 uppercase tracking-[0.3em]">Reward details</span>
                   <h2 className="text-4xl font-black text-white uppercase italic tracking-tighter leading-none">{selectedReward.provider}</h2>
                 </div>
               </div>
@@ -270,26 +311,32 @@ export default function MyRewardsPage() {
                   </p>
                 </div>
 
-                {/* Vault Key Section */}
-                <div className="bg-stone-50 border border-stone-100 rounded-[2.5rem] p-8 flex flex-col items-center gap-6 shadow-inner">
-                  <div className="w-40 h-40 bg-white border border-stone-100 rounded-[2rem] p-3 flex items-center justify-center shadow-sm">
-                    <QRCode value={selectedReward.code || selectedReward.qrCode || 'MCOM-REWARD'} size={130} />
-                  </div>
-                  <div className="text-center space-y-2">
-                    <p className="text-[10px] font-black text-stone-300 uppercase tracking-[0.3em]">Vault Access Code</p>
-                    <p className="text-3xl font-mono font-black text-stone-900 tracking-tight">{selectedReward.code}</p>
-                  </div>
+                {/* Reward CTA */}
+                <div className="bg-stone-50 border border-stone-100 rounded-[2.5rem] p-8 flex flex-col items-center gap-4 shadow-inner text-center">
+                  {detailsLoading ? (
+                    <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                  ) : detailsError ? (
+                    <p className="text-sm text-red-600">Could not load this reward. Please try again.</p>
+                  ) : selectedRewardDetails?.actionUrl ? (
+                    <>
+                      <p className="text-sm text-stone-600">Use this button to open the reward link. The reward will be marked as redeemed.</p>
+                      {rewardActionError && <p className="text-sm text-red-600">{rewardActionError}</p>}
+                      <button
+                        onClick={handleRewardAction}
+                        disabled={redeemMutation.isPending || selectedReward.status !== 'active'}
+                        className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-stone-300 text-white py-4 rounded-2xl text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-orange-500/20 flex items-center justify-center gap-2"
+                      >
+                        {redeemMutation.isPending ? 'Opening reward…' : selectedRewardDetails.ctaLabel || 'Get Now'}
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm text-stone-600">This reward has no action link configured. Please contact the game administrator.</p>
+                  )}
                 </div>
 
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <Link 
-                    href={`/customer/redeem?rewardId=${selectedReward.id}`}
-                    className="flex-1 bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-[20px] text-xs font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-orange-500/20 text-center flex items-center justify-center gap-2"
-                  >
-                    Redeem Reward
-                    <ChevronRight className="w-4 h-4" />
-                  </Link>
                   <button 
                     onClick={() => setSelectedReward(null)}
                     className="flex-1 border border-stone-100 hover:border-stone-900 text-stone-900 py-5 rounded-[20px] text-xs font-black uppercase tracking-[0.2em] transition-all"
@@ -298,10 +345,6 @@ export default function MyRewardsPage() {
                   </button>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 text-[10px] font-black text-stone-300 uppercase tracking-widest">
-                  <Ticket className="w-3.5 h-3.5" />
-                  Valid at all participating locations
-                </div>
               </div>
               <button 
                 onClick={() => setSelectedReward(null)} 
@@ -314,38 +357,39 @@ export default function MyRewardsPage() {
         )}
       </AnimatePresence>
 
-      {/* Featured/Promotion Section */}
-      <section className="bg-white border border-stone-100 rounded-[3rem] p-10 md:p-16 relative overflow-hidden text-left shadow-sm">
+      {/* Featured campaign from the customer dashboard API */}
+      {featuredCampaign && (
+        <section className="bg-white border border-stone-100 rounded-[3rem] p-10 md:p-16 relative overflow-hidden text-left shadow-sm">
         <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-orange-500/[0.03] to-transparent pointer-events-none" />
         
         <div className="max-w-xl space-y-8 relative z-10">
           <div className="flex items-center gap-3">
             <Sparkles className="w-6 h-6 text-orange-500" />
-            <span className="text-[11px] font-black tracking-[0.3em] text-orange-500 uppercase">Curated Selection</span>
+            <span className="text-[11px] font-black tracking-[0.3em] text-orange-500 uppercase">Featured campaign</span>
           </div>
           <h2 className="text-4xl md:text-5xl font-black text-stone-900 leading-[0.9] tracking-tighter uppercase italic">
-            Unlock the VIP <br />Experience.
+            {featuredCampaign.name}
           </h2>
-          <p className="text-stone-500 text-base font-medium leading-relaxed">
-            Our premium partners are releasing limited-edition vouchers for the upcoming City Festival. Stay active to increase your reveal priority.
-          </p>
+          {featuredCampaign.description && (
+            <p className="text-stone-500 text-base font-medium leading-relaxed">
+              {featuredCampaign.description}
+            </p>
+          )}
           <div className="flex flex-wrap gap-4 pt-4">
-            <button className="bg-stone-900 hover:bg-orange-500 text-white px-10 py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-stone-200 active:scale-95">
-              Explore Featured
-            </button>
-            <button className="flex items-center gap-2 px-8 py-5 text-[11px] font-black text-stone-900 uppercase tracking-[0.2em] hover:text-orange-500 transition-colors">
-              View Calendar
-              <ExternalLink className="w-4 h-4" />
-            </button>
+            <Link href="/customer/active-games" className="bg-stone-900 hover:bg-orange-500 text-white px-10 py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] transition-all shadow-xl shadow-stone-200 active:scale-95">
+              View campaigns
+              <ChevronRight className="w-4 h-4" />
+            </Link>
           </div>
         </div>
         
-        {/* Floating Background Elements */}
+        {/* Decorative background elements */}
         <div className="hidden lg:block absolute right-16 top-1/2 -translate-y-1/2 space-y-12 opacity-5">
            <Gift className="w-32 h-32 text-stone-900" />
            <Sparkles className="w-24 h-24 text-stone-900 -translate-x-12" />
         </div>
       </section>
+      )}
     </div>
   );
 }

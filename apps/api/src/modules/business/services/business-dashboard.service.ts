@@ -10,7 +10,6 @@ export class BusinessDashboardService {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const [
-      activeCampaigns,
       rewardsIssued,
       rewardsRedeemed,
       totalPlays,
@@ -18,9 +17,6 @@ export class BusinessDashboardService {
       recentActivity,
       dailySessions,
     ] = await Promise.all([
-      this.prisma.campaign.count({
-        where: { businesses: { some: { businessId } }, status: 'Active', deletedAt: null },
-      }),
       this.prisma.customerReward.count({
         where: { reward: { inventories: { some: { businessId } } } },
       }),
@@ -78,7 +74,7 @@ export class BusinessDashboardService {
     const chartData = Object.entries(dayMap).map(([day, vals]) => ({ day, ...vals }));
 
     return {
-      activeCampaigns,
+      activeCampaigns: 0,
       rewardsIssued,
       rewardsRedeemed,
       totalPlays,

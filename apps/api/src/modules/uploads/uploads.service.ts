@@ -9,7 +9,7 @@ export class UploadsService {
   private uploadDir: string;
 
   constructor(private configService: ConfigService) {
-    this.uploadDir = this.configService.get('UPLOAD_DIR', './uploads');
+    this.uploadDir = path.resolve(this.configService.get('UPLOAD_DIR', './uploads'));
     if (!fs.existsSync(this.uploadDir)) {
       fs.mkdirSync(this.uploadDir, { recursive: true });
     }
@@ -18,16 +18,21 @@ export class UploadsService {
   async uploadFile(file: Express.Multer.File): Promise<string> {
     if (!file) throw new BadRequestException('No file provided');
 
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (!allowedMimes.includes(file.mimetype)) {
+    const extensions: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+      'image/gif': '.gif',
+    };
+    const extension = extensions[file.mimetype];
+    if (!extension) {
       throw new BadRequestException('Invalid file type. Allowed: jpg, png, webp, gif');
     }
 
-    const ext = path.extname(file.originalname);
-    const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
+    const filename = `${Date.now()}-${crypto.randomUUID()}${extension}`;
     const filepath = path.join(this.uploadDir, filename);
 
-    fs.writeFileSync(filepath, file.buffer);
+    await fs.promises.writeFile(filepath, file.buffer);
     return `/uploads/${filename}`;
   }
 }

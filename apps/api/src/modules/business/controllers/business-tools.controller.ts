@@ -14,17 +14,14 @@ export class BusinessToolsController {
   @Get()
   @ApiOperation({ summary: 'Get tools overview' })
   async getOverview(@Req() req: any) {
-    const [excessStock, spareCapacity, activeCampaigns] = await Promise.all([
+    const [excessStock, spareCapacity] = await Promise.all([
       this.prisma.product.findMany({
         where: { storefront: { businessId: req.businessId }, deletedAt: null, isTrackStock: true, stock: { lte: 5 } },
         take: 100,
       }),
       this.prisma.service.count({ where: { storefront: { businessId: req.businessId }, status: 'active' } }),
-      this.prisma.campaign.count({
-        where: { businesses: { some: { businessId: req.businessId } }, status: 'Active' },
-      }),
     ]);
-    return { excessStockCount: excessStock.length, excessStockItems: excessStock, spareCapacity, activeCampaigns };
+    return { excessStockCount: excessStock.length, excessStockItems: excessStock, spareCapacity, activeCampaigns: 0 };
   }
 
   @Post('excess-stock')

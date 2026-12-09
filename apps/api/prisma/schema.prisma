@@ -18,6 +18,7 @@ enum RoleName {
   BusinessOwner
   Staff
   Customer
+  AccountManager
 }
 
 enum BusinessVerificationStatus {
@@ -34,27 +35,6 @@ enum BusinessMembershipTier {
   Silver
   Gold
   Platinum
-}
-
-enum CampaignType {
-  Seasonal
-  Holiday
-  BoroughWide
-  HighStreet
-  CrossBusiness
-  FlashMob
-  SharedPartnership
-  ProductBundle
-  BoroughCampaign
-}
-
-enum CampaignStatus {
-  Draft
-  Scheduled
-  Active
-  Paused
-  Completed
-  Cancelled
 }
 
 enum PromotionType {
@@ -97,6 +77,7 @@ enum GameStatus {
   Draft
   Active
   Paused
+  Inactive
   Closed
 }
 
@@ -208,7 +189,6 @@ enum StorefrontThemeType {
 }
 
 enum QLinkType {
-  Campaign
   Product
   Event
   Business
@@ -301,6 +281,8 @@ model Permission {
 
 model User {
   id                String           @id @default(uuid()) @db.Uuid
+  chsId             String?          @unique
+  externalSource    String?          @default("CHS")
   email             String           @unique
   phone             String?
   passwordHash      String
@@ -328,6 +310,11 @@ model User {
   moderatedReports  AbuseReport[]    @relation("AbuseReportModerator")
   moderationActions ModerationAction[]
   customerActivity  CustomerActivityLog[]
+  agentAssignments  BusinessAssignment[] @relation("AgentAssignments")
+  assignedByMe      BusinessAssignment[] @relation("AssignmentCreator")
+  supportTasksAssigned SupportTask[] @relation("TaskAssignee")
+  supportTasksCreated  SupportTask[] @relation("TaskCreator")
+  taskSubmissions   TaskSubmission[]
   deletedAt         DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
@@ -382,7 +369,6 @@ model Borough {
   imageUrl        String?
   isActive        Boolean             @default(true)
   highStreets     HighStreet[]
-  campaigns       CampaignTarget[]
   communityGroups CommunityGroup[]
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
@@ -464,6 +450,8 @@ model Location {
 
 model Business {
   id                 String                 @id @default(uuid()) @db.Uuid
+  chsBusinessId      String?                @unique
+  externalSource     String?                @default("CHS")
   ownerId            String                 @db.Uuid
   owner              User                   @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   name               String
@@ -491,7 +479,6 @@ model Business {
   businessCategoryAssignments BusinessCategoryAssignment[]
   tagAssignments     TagAssignment[]
   storefront         Storefront?
-  campaigns          CampaignBusiness[]
   promotions         Promotion[]
   games              GameConfig[]
   rewards            RewardInventory[]
@@ -518,6 +505,11 @@ model Business {
   transactions       Transaction[]
   credits            Credit[]
   businessActivity   BusinessActivityLog[]
+  agentAssignments   BusinessAssignment[]
+  supportTasks       SupportTask[]
+  gameSessions       GameSession[] @relation("BusinessGameSessions")
+  gameBoxes          GameBox[]
+  gameParticipations BusinessGameParticipation[]
   deletedAt          DateTime?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
@@ -799,7 +791,6 @@ model Product {
   variants      Json?
   metadata      Json?
   promotions    ProductPromotion[]
-  rotatorItems  RotatorItem[]
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
   deletedAt     DateTime?
@@ -827,7 +818,6 @@ model Service {
   images              Json?
   attributes          Json?
   availability        ServiceAvailability[]
-  rotatorItems        RotatorItem[]
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
   deletedAt           DateTime?
@@ -867,94 +857,11 @@ model ProductPromotion {
 }
 
 // ──────────────────────────────────────────────
-// CAMPAIGNS & PROMOTIONS
+// PROMOTIONS
 // ──────────────────────────────────────────────
-
-model Campaign {
-  id            String            @id @default(uuid()) @db.Uuid
-  name          String
-  description   String?
-  type          CampaignType
-  status        CampaignStatus    @default(Draft)
-  startDate     DateTime
-  endDate       DateTime
-  budget        Decimal?          @db.Decimal(12, 2)
-  spentAmount   Decimal?          @default(0) @db.Decimal(12, 2)
-  maxBudget     Decimal?          @db.Decimal(12, 2)
-  imageUrl      String?
-  terms         String?
-  isPublic      Boolean           @default(true)
-  metadata      Json?
-  businesses    CampaignBusiness[]
-  rewards       CampaignReward[]
-  targets       CampaignTarget[]
-  promotions    Promotion[]
-  rotators      Rotator[]
-  gameCampaigns GameCampaign[]
-  qlinkCampaigns QLinkCampaign[]
-  sharedCampaigns SharedCampaign[]
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  deletedAt     DateTime?
-
-  @@index([type])
-  @@index([status])
-  @@index([startDate, endDate])
-}
-
-model CampaignBusiness {
-  id          String   @id @default(uuid()) @db.Uuid
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  businessId  String   @db.Uuid
-  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  joinedAt    DateTime @default(now())
-  isActive    Boolean  @default(true)
-  metadata    Json?
-
-  @@unique([campaignId, businessId])
-  @@index([campaignId])
-  @@index([businessId])
-}
-
-model CampaignReward {
-  id          String   @id @default(uuid()) @db.Uuid
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  quantity    Int      @default(0)
-  remaining   Int      @default(0)
-  rewardType  RewardType
-  rewardValue Decimal  @db.Decimal(10, 2)
-  metadata    Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([campaignId])
-}
-
-model CampaignTarget {
-  id          String   @id @default(uuid()) @db.Uuid
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  boroughId   String?  @db.Uuid
-  borough     Borough? @relation(fields: [boroughId], references: [id], onDelete: SetNull)
-  segment     String?  // customer segment
-  minVisits   Int?
-  maxVisits   Int?
-  minSpend    Decimal? @db.Decimal(10, 2)
-  maxSpend    Decimal? @db.Decimal(10, 2)
-  metadata    Json?
-
-  @@index([campaignId])
-  @@index([boroughId])
-}
 
 model Promotion {
   id            String              @id @default(uuid()) @db.Uuid
-  campaignId    String?             @db.Uuid
-  campaign      Campaign?           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   businessId    String              @db.Uuid
   business      Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   name          String
@@ -981,12 +888,10 @@ model Promotion {
   metadata      Json?
   products      ProductPromotion[]
   redemptions   PromotionRedemption[]
-  rotators      RotatorItem[]
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
   deletedAt     DateTime?
 
-  @@index([campaignId])
   @@index([businessId])
   @@index([type])
   @@index([status])
@@ -1007,91 +912,136 @@ model PromotionRedemption {
   @@index([customerId])
 }
 
-model Rotator {
-  id          String   @id @default(uuid()) @db.Uuid
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  name        String
-  type        String   // product, promo, event, service
-  displayOrder Int     @default(0)
-  isActive    Boolean  @default(true)
-  metadata    Json?
-  items       RotatorItem[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([campaignId])
-  @@index([isActive])
-}
-
-model RotatorItem {
-  id          String    @id @default(uuid()) @db.Uuid
-  rotatorId   String    @db.Uuid
-  rotator     Rotator   @relation(fields: [rotatorId], references: [id], onDelete: Cascade)
-  productId   String?   @db.Uuid
-  product     Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
-  serviceId   String?   @db.Uuid
-  service     Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  promotionId String?   @db.Uuid
-  promotion   Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
-  sortOrder   Int       @default(0)
-  isActive    Boolean   @default(true)
-  metadata    Json?
-
-  @@index([rotatorId])
-  @@index([productId])
-  @@index([serviceId])
-  @@index([promotionId])
-}
-
 // ──────────────────────────────────────────────
 // GAMIFICATION
 // ──────────────────────────────────────────────
 
 model Game {
-  id          String       @id @default(uuid()) @db.Uuid
-  name        String
-  slug        String       @unique
-  type        GameType
-  description String?
-  rules       Json?
-  minPlayers  Int          @default(1)
-  maxPlayers  Int          @default(1)
-  isActive    Boolean      @default(true)
-  imageUrl    String?
-  metadata    Json?
-  sessions    GameSession[]
-  configs     GameConfig[]
-  campaigns   GameCampaign[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  deletedAt   DateTime?
+  id              String       @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String       @unique
+  type            GameType
+  description     String?
+  rules           Json?
+  minPlayers      Int          @default(1)
+  maxPlayers      Int          @default(1)
+  isActive        Boolean      @default(true)
+  status          GameStatus   @default(Draft)
+  ledBy           String       @default("Platform") // Platform | Business
+  fallMode        String       @default("random")   // sequential | random
+  startAt         DateTime?
+  endAt           DateTime?
+  visualConfig    Json?
+  imageUrl        String?
+  metadata        Json?
+  sessions        GameSession[]
+  configs         GameConfig[]
+  boxes           GameBox[]
+  locationRule    GameLocationRule?
+  businessParticipations BusinessGameParticipation[]
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
 
   @@index([slug])
   @@index([type])
+  @@index([status])
+}
+
+model GameBox {
+  id           String    @id @default(uuid()) @db.Uuid
+  gameId       String    @db.Uuid
+  game         Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  order        Int
+  label        String    @default("Box")
+  weight       Int       @default(1)
+  rewardSource String    @default("Admin") // Admin | Business
+  rewardId     String?   @db.Uuid
+  reward       Reward?   @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  participationRewards BusinessGameReward[]
+  businessId   String?   @db.Uuid
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  metadata     Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([gameId, order])
+  @@index([gameId])
+  @@index([rewardId])
+  @@index([businessId])
+}
+
+model GameLocationRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  gameId    String   @unique @db.Uuid
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  scope     String   @default("All") // All | Cities
+  cities    String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BusinessGameParticipation {
+  id         String               @id @default(uuid()) @db.Uuid
+  gameId     String               @db.Uuid
+  game       Game                 @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  businessId String               @db.Uuid
+  business   Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status     String               @default("Pending") // Pending | Active | Inactive
+  rewards    BusinessGameReward[]
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  @@unique([gameId, businessId])
+  @@index([businessId, status])
+}
+
+model BusinessGameReward {
+  id              String                    @id @default(uuid()) @db.Uuid
+  participationId String                    @db.Uuid
+  participation   BusinessGameParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  gameBoxId       String                    @db.Uuid
+  gameBox         GameBox                   @relation(fields: [gameBoxId], references: [id], onDelete: Cascade)
+  rewardId        String                    @db.Uuid
+  reward          Reward                    @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@unique([participationId, gameBoxId])
+  @@index([rewardId])
 }
 
 model GameSession {
-  id        String   @id @default(uuid()) @db.Uuid
-  gameId    String   @db.Uuid
-  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  configId  String?  @db.Uuid
-  config    GameConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
-  customerId String  @db.Uuid
-  customer  User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  score     Int?
-  result    Json?
-  isWin     Boolean  @default(false)
-  rewardId  String?  @db.Uuid
-  reward    Reward?  @relation(fields: [rewardId], references: [id], onDelete: SetNull)
-  startedAt DateTime @default(now())
-  endedAt   DateTime?
-  metadata  Json?
-  createdAt DateTime @default(now())
+  id              String   @id @default(uuid()) @db.Uuid
+  gameId          String   @db.Uuid
+  game            Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  configId        String?  @db.Uuid
+  config          GameConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
+  businessId      String?  @db.Uuid
+  business        Business? @relation("BusinessGameSessions", fields: [businessId], references: [id], onDelete: SetNull)
+  customerId      String   @db.Uuid
+  customer        User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  score           Int?
+  result          Json?
+  isWin           Boolean  @default(false)
+  rewardId        String?  @db.Uuid
+  reward          Reward?  @relation(fields: [rewardId], references: [id], onDelete: SetNull)
+  startedAt       DateTime @default(now())
+  endedAt         DateTime?
+  idempotencyKey  String?  @unique
+  configVersion   Int      @default(1)
+  attributionSource String?
+  qrCodeId        String?  @db.Uuid
+  qrCode          QLink? @relation(fields: [qrCodeId], references: [id], onDelete: SetNull)
+  attemptNumber   Int      @default(1)
+  rewardStatus    String?  @default("none")
+  metadata        Json?
+  createdAt       DateTime @default(now())
 
   @@index([gameId])
   @@index([customerId])
   @@index([configId])
+  @@index([businessId])
   @@index([isWin])
 }
 
@@ -1103,6 +1053,7 @@ model GameConfig {
   business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   name        String?
   config      Json         // physics, boxes, shuffle, prizes per slot
+  version     Int          @default(1)
   isActive    Boolean      @default(true)
   sessions    GameSession[]
   createdAt   DateTime     @default(now())
@@ -1110,24 +1061,6 @@ model GameConfig {
 
   @@index([gameId])
   @@index([businessId])
-}
-
-model GameCampaign {
-  id          String   @id @default(uuid()) @db.Uuid
-  gameId      String   @db.Uuid
-  game        Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  entryFee    Decimal? @db.Decimal(10, 2)
-  maxPlaysPerCustomer Int? @default(1)
-  startsAt    DateTime?
-  endsAt      DateTime?
-  isActive    Boolean  @default(true)
-  metadata    Json?
-
-  @@unique([gameId, campaignId])
-  @@index([gameId])
-  @@index([campaignId])
 }
 
 // ──────────────────────────────────────────────
@@ -1150,6 +1083,8 @@ model Reward {
   vouchers    Voucher[]
   activationRewards ActivationReward[]
   sessions    GameSession[]
+  gameBoxes   GameBox[]
+  businessGameRewards BusinessGameReward[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
   deletedAt   DateTime?
@@ -1328,7 +1263,7 @@ model QLink {
   endsAt      DateTime?
   metadata    Json?
   scans       QLinkScan[]
-  campaigns   QLinkCampaign[]
+  gameSessions GameSession[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   deletedAt   DateTime?
@@ -1352,18 +1287,6 @@ model QLinkScan {
 
   @@index([qlinkId])
   @@index([customerId])
-}
-
-model QLinkCampaign {
-  id          String   @id @default(uuid()) @db.Uuid
-  qlinkId     String   @db.Uuid
-  qlink       QLink    @relation(fields: [qlinkId], references: [id], onDelete: Cascade)
-  campaignId  String   @db.Uuid
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-
-  @@unique([qlinkId, campaignId])
-  @@index([qlinkId])
-  @@index([campaignId])
 }
 
 // ──────────────────────────────────────────────
@@ -1503,7 +1426,6 @@ model Partnership {
   startedAt       DateTime?
   endedAt         DateTime?
   metadata        Json?
-  sharedCampaigns SharedCampaign[]
   sharedAudiences SharedAudience[]
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
@@ -1532,20 +1454,6 @@ model PartnershipRequest {
   @@index([targetId])
   @@index([requesterId])
   @@index([status])
-}
-
-model SharedCampaign {
-  id             String     @id @default(uuid()) @db.Uuid
-  campaignId     String     @db.Uuid
-  campaign       Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  partnershipId  String     @db.Uuid
-  partnership    Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
-  contribution   Json?      // cost/reward sharing rules
-  createdAt      DateTime   @default(now())
-
-  @@unique([campaignId, partnershipId])
-  @@index([campaignId])
-  @@index([partnershipId])
 }
 
 model SharedAudience {
@@ -2040,7 +1948,6 @@ model SubscriptionPlan {
   maxStaff      Int                  @default(0)
   maxLocations  Int                  @default(1)
   maxProducts   Int                  @default(0)
-  maxCampaigns  Int                  @default(0)
   isActive      Boolean              @default(true)
   sortOrder     Int                  @default(0)
   createdAt     DateTime             @default(now())
@@ -2162,7 +2069,7 @@ model CreditUsage {
 model AnalyticsEvent {
   id          String   @id @default(uuid()) @db.Uuid
   eventName   String
-  entityType  String?  // business, product, campaign, user
+  entityType  String?  // business, product, user
   entityId    String?
   customerId  String?  @db.Uuid
   sessionId   String?
@@ -2261,4 +2168,96 @@ model PlatformSetting {
   updatedAt DateTime @updatedAt
 
   @@index([key])
+}
+
+// ──────────────────────────────────────────────
+// MCOMSPIN OPERATIONS (Agent/Support/Attribution)
+// ──────────────────────────────────────────────
+
+enum SupportTaskStatus {
+  Open
+  Assigned
+  InProgress
+  Submitted
+  Approved
+  Rejected
+  Completed
+  Cancelled
+}
+
+enum SupportTaskType {
+  Onboarding
+  QrSetup
+  BannerDesign
+  Marketing
+  TechnicalSupport
+  CustomerEngagement
+  Other
+}
+
+enum AssignmentStatus {
+  Active
+  Inactive
+}
+
+model BusinessAssignment {
+  id          String           @id @default(uuid()) @db.Uuid
+  businessId  String           @db.Uuid
+  business    Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  agentId     String           @db.Uuid
+  agent       User             @relation("AgentAssignments", fields: [agentId], references: [id], onDelete: Cascade)
+  assignedBy  String?          @db.Uuid
+  assigner    User?            @relation("AssignmentCreator", fields: [assignedBy], references: [id], onDelete: SetNull)
+  status      AssignmentStatus @default(Active)
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([businessId, agentId])
+  @@index([businessId])
+  @@index([agentId])
+}
+
+model SupportTask {
+  id            String           @id @default(uuid()) @db.Uuid
+  businessId    String?          @db.Uuid
+  business      Business?        @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  createdById   String?          @db.Uuid
+  createdBy     User?            @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assignedToId  String?          @db.Uuid
+  assignedTo    User?            @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  type          SupportTaskType  @default(Other)
+  status        SupportTaskStatus @default(Open)
+  title         String
+  description   String?
+  dueDate       DateTime?
+  approvedAt    DateTime?
+  approvedById  String?          @db.Uuid
+  metadata      Json?
+  submissions   TaskSubmission[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([businessId])
+  @@index([assignedToId])
+  @@index([status])
+}
+
+model TaskSubmission {
+  id          String     @id @default(uuid()) @db.Uuid
+  taskId      String     @db.Uuid
+  task        SupportTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  submittedById String   @db.Uuid
+  submittedBy User       @relation(fields: [submittedById], references: [id], onDelete: Cascade)
+  content     String?
+  assetUrl    String?
+  status      String     @default("submitted") // submitted, approved, revision_requested
+  reviewNotes String?
+  reviewedById String?   @db.Uuid
+  reviewedAt  DateTime?
+  metadata    Json?
+  createdAt   DateTime   @default(now())
+
+  @@index([taskId])
+  @@index([submittedById])
 }

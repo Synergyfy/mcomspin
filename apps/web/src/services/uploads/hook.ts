@@ -1,16 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
-import api from '../api';
+import { uploadImage } from '../upload-image';
 
 export function useUpload() {
   return useMutation({
-    mutationFn: (file: File) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      return api
-        .post('/uploads', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-        .then((r) => r.data.data ?? r.data);
-    },
+    mutationFn: async (file: File) => ({ url: await uploadImage(file) }),
   });
 }

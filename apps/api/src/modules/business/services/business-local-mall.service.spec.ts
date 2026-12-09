@@ -40,7 +40,7 @@ describe('BusinessLocalMallService', () => {
       const result = await service.getHighStreet('biz-1');
       expect(result.highStreet!.name).toBe('Main Street');
       expect(result.totalBusinesses).toBe(1);
-      expect(result.activity).toHaveLength(1);
+      expect(result.activity).toHaveLength(0);
     });
 
     it('should return null highStreet when no location', async () => {
@@ -123,35 +123,6 @@ describe('BusinessLocalMallService', () => {
     it('should throw NotFound for unknown partnership', async () => {
       mockPrisma.partnership.findFirst.mockResolvedValue(null);
       await expect(service.updatePartnership('biz-1', 'bogus', { status: 'Active' })).rejects.toThrow('Partnership not found');
-    });
-  });
-
-  describe('createSharedCampaign', () => {
-    it('should create shared campaign with active partnership', async () => {
-      mockPrisma.partnership.findFirst.mockResolvedValue({ id: 'part-1', initiatorId: 'biz-1', partnerId: 'biz-2' });
-      mockPrisma.campaign.create.mockResolvedValue({ id: 'camp-1' });
-      mockPrisma.sharedCampaign.create.mockResolvedValue({ id: 'sc-1' });
-      mockPrisma.campaign.findUnique.mockResolvedValue({ id: 'camp-1', businesses: [] });
-
-      const result = await service.createSharedCampaign('biz-1', {
-        partnerBusinessId: 'biz-2',
-        campaignType: 'Joint discount',
-        name: 'Summer Deal',
-        startDate: '2026-07-01',
-        endDate: '2026-07-31',
-      });
-      expect(result!.id).toBe('camp-1');
-    });
-
-    it('should reject without active partnership', async () => {
-      mockPrisma.partnership.findFirst.mockResolvedValue(null);
-      await expect(service.createSharedCampaign('biz-1', {
-        partnerBusinessId: 'biz-2',
-        campaignType: 'Joint discount',
-        name: 'Test',
-        startDate: '2026-07-01',
-        endDate: '2026-07-31',
-      })).rejects.toThrow('No active partnership with this business');
     });
   });
 

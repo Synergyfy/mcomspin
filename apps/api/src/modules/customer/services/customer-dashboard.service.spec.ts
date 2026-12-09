@@ -24,10 +24,6 @@ describe('CustomerDashboardService', () => {
     it('should return aggregated dashboard data', async () => {
       mockPrisma.customerReward.count.mockResolvedValue(3);
       mockPrisma.gameSession.count.mockResolvedValueOnce(10).mockResolvedValueOnce(5);
-      mockPrisma.campaign.findMany.mockResolvedValue([{
-        id: 'camp-1', name: 'Test Campaign', businesses: [{ business: { id: 'biz-1', name: 'Biz', logoUrl: null, slug: 'biz' } }],
-        _count: { rewards: 2 },
-      }]);
       mockPrisma.reward.findMany.mockResolvedValue([]);
       mockPrisma.customerActivityLog.findMany.mockResolvedValue([]);
       mockPrisma.business.findMany.mockResolvedValue([]);
@@ -39,7 +35,7 @@ describe('CustomerDashboardService', () => {
       expect(result.summary.totalPlays).toBe(10);
       expect(result.summary.totalWins).toBe(5);
       expect(result.summary.totalPoints).toBe(500);
-      expect(result.featuredCampaigns).toHaveLength(1);
+      expect(result.featuredCampaigns).toEqual([]);
     });
   });
 });

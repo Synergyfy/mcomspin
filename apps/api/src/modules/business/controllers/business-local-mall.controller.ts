@@ -5,7 +5,6 @@ import { BusinessOwnerGuard } from '../guards/business-owner.guard';
 import { BusinessLocalMallService } from '../services/business-local-mall.service';
 import { CreatePartnershipRequestDto } from '../dto/create-partnership-request.dto';
 import { UpdatePartnershipDto } from '../dto/update-partnership.dto';
-import { CreateSharedCampaignDto } from '../dto/create-shared-campaign.dto';
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto';
 import { CreateVisibilityBoostDto } from '../dto/create-visibility-boost.dto';
 import { ActivateBusinessDto } from '../dto/activate-business.dto';
@@ -53,18 +52,6 @@ export class BusinessLocalMallController {
   @ApiOperation({ summary: 'End partnership' })
   removePartnership(@Req() req: any, @Param('id') id: string) {
     return this.localMallService.removePartnership(req.businessId, id);
-  }
-
-  @Get('share-campaigns')
-  @ApiOperation({ summary: 'Shared campaign list' })
-  getSharedCampaigns(@Req() req: any) {
-    return this.localMallService.getSharedCampaigns(req.businessId);
-  }
-
-  @Post('share-campaigns')
-  @ApiOperation({ summary: 'Create shared campaign' })
-  createSharedCampaign(@Req() req: any, @Body() dto: CreateSharedCampaignDto) {
-    return this.localMallService.createSharedCampaign(req.businessId, dto);
   }
 
   @Get('visibility')

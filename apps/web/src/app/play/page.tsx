@@ -1,10 +1,13 @@
 'use client';
 
+import api from '@/services/api';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Gift } from 'lucide-react';
-import { useCustomerStore } from '@/store/customer-store';
-import { useCustomerDashboard, usePlayGame, useDropBall, useClaimReward } from '@/services/customer';
+import { useRouter } from 'next/navigation';
+import { Gift, Loader2 } from 'lucide-react';
+import { useGameEligibility, usePlayGame } from '@/services/customer';
+import { usePublicCampaign } from '@/services/public';
+import { useCurrentUser } from '@/services/auth';
 import { motion, AnimatePresence } from 'framer-motion';
 
 function getRewardIcon(name: string) {
@@ -75,22 +78,76 @@ const GiftBox = ({ reward, isRevealed, label, color }: { reward?: any, isReveale
   );
 };
 
-export default function PlayPage() {
-  const { profile, completeOnboarding } = useCustomerStore();
-  const { data: dashboardData } = useCustomerDashboard();
-  const playGame = usePlayGame();
-  const dropBall = useDropBall();
-  const claimReward = useClaimReward();
+const DEFAULT_CTA_LABEL = 'Start Playing & Win';
 
-  const dash = dashboardData as any;
-  const campaign = dash?.featuredCampaigns?.[0] ?? dash?.trendingRewards?.[0] ?? null;
+function CampaignPlayPage() {
+  const router = useRouter();
+  const { data: currentUser } = useCurrentUser();
+  const [resolvedCtx, setResolvedCtx] = React.useState<any>(null);
+  const [playContextError, setPlayContextError] = React.useState(false);
+  const search = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const playCode = search?.get('code') || undefined;
+  const [gameSlug, setGameSlug] = useState('');
+  const [isGameRouteResolved, setIsGameRouteResolved] = useState(false);
+  useEffect(() => {
+    setGameSlug(new URLSearchParams(window.location.search).get('game') ?? '');
+    setIsGameRouteResolved(true);
+  }, []);
+  useEffect(() => {
+    setResolvedCtx(null);
+    if (!playCode || typeof window === 'undefined') return;
+    setPlayContextError(false);
+    api.get(`/play/${encodeURIComponent(playCode)}`)
+      .then((response) => {
+        const context = response.data?.data ?? response.data;
+        if (!context?.campaignId) {
+          setPlayContextError(true);
+          return;
+        }
+        setResolvedCtx(context);
+      })
+      .catch(() => setPlayContextError(true));
+  }, [playCode]);
+  const campaignIdParam = search?.get('campaignId') || resolvedCtx?.campaignId || undefined;
+  const businessIdParam = search?.get('businessId') || resolvedCtx?.businessId || undefined;
+  const qrCodeIdParam = search?.get('qr') || resolvedCtx?.qrCodeId || undefined;
+  const playGame = usePlayGame();
+
+  const campaignDetailQuery = usePublicCampaign(campaignIdParam);
+  const campaign = campaignDetailQuery.data ?? null;
+  const campaignDetail = campaign;
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ctx = { campaignId: campaignIdParam || campaign?.id, businessId: businessIdParam, qrCodeId: qrCodeIdParam, source: qrCodeIdParam ? 'qr' : 'direct' };
+    sessionStorage.setItem('mcomspin_attribution', JSON.stringify(ctx));
+  }, [campaign?.id, campaignIdParam, businessIdParam, qrCodeIdParam]);
+  const business = campaignDetail?.businesses?.[0]?.business;
+  const savedCtaLabel = campaignDetail?.metadata?.ctaLabel;
+  const ctaLabel = typeof savedCtaLabel === 'string' && savedCtaLabel.trim()
+    ? savedCtaLabel.trim()
+    : DEFAULT_CTA_LABEL;
+  const businessName = business?.name ?? campaignDetail?.businessName ?? 'Business unavailable';
+  const businessLogo = business?.logoUrl ?? campaignDetail?.businessLogo ?? null;
+  const campaignPrizes: any[] = (
+    campaignDetail?.rewards ?? campaignDetail?.prizes ?? []
+  ).map((reward: any) => ({
+    name: reward.name ?? reward.title ?? 'Reward',
+    provider: reward.rewardType ?? (reward.rewardValue ? `${reward.rewardValue}` : reward.type ?? 'Reward'),
+  }));
+  const { data: eligibility } = useGameEligibility(
+    { campaignId: campaign?.id },
+    { enabled: !!currentUser && !!campaign?.id },
+  );
   const [step, setStep] = useState<'landing' | 'eligibility' | 'checking' | 'confirmed' | 'token_check' | 'game_prep' | 'reward_reveal' | 'box_shuffle' | 'ready'>('landing');
-  const [formData, setFormData] = useState({ name: '', email: '' });
   const [prepStatus, setPrepStatus] = useState('Initializing board...');
   const [boxes, setBoxes] = useState([0, 1, 2, 3, 4, 5]);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
-  const isRegistered = profile.onboardingCompleted;
+  const isRegistered = !!currentUser;
+  const dailyLimit = eligibility?.limits?.daily;
+  const weeklyLimit = eligibility?.limits?.weekly;
+  const availableSpins = weeklyLimit ? Math.max(0, weeklyLimit.max - weeklyLimit.used) : 0;
+  const canStartGame = Boolean(eligibility?.eligible && availableSpins > 0);
 
   const handleStartPlaying = () => {
     if (isRegistered) {
@@ -100,12 +157,19 @@ export default function PlayPage() {
     }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.name || !formData.email) return;
-    completeOnboarding(formData.name, formData.email, [], []);
-    setStep('checking');
+  const handleChsSignIn = () => {
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    sessionStorage.setItem('mcomspin_resume_play', 'true');
+    router.push(`/auth?returnTo=${encodeURIComponent(returnTo)}`);
   };
+
+  useEffect(() => {
+    if (!currentUser || typeof window === 'undefined') return;
+    if (sessionStorage.getItem('mcomspin_resume_play') === 'true') {
+      sessionStorage.removeItem('mcomspin_resume_play');
+      setStep('token_check');
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     if (step === 'checking') {
@@ -161,13 +225,49 @@ export default function PlayPage() {
     }
   }, [step]);
 
+  if (!isGameRouteResolved) {
+    return <div className="flex min-h-screen items-center justify-center"><Loader2 className="animate-spin text-orange-500" /></div>;
+  }
+
+  if (gameSlug) {
+    return <GamePlayPage slug={gameSlug} />;
+  }
+
   if (!campaign) {
+    const isLoadingCampaign = Boolean(
+      (playCode && !resolvedCtx && !playContextError) || campaignDetailQuery.isLoading,
+    );
     return (
       <div className="min-h-screen bg-stone-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-stone-500 text-sm font-bold">Loading campaign...</p>
+          {isLoadingCampaign ? (
+            <>
+              <div className="w-16 h-16 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+              <p className="text-stone-500 text-sm font-bold">Loading campaign...</p>
+            </>
+          ) : (
+            <p className="text-stone-600 text-sm font-bold">
+              {playContextError || campaignDetailQuery.isError
+                ? 'This play link is invalid or unavailable.'
+                : campaignIdParam
+                  ? 'This play link is invalid or unavailable.'
+                : 'No campaign was selected.'}
+            </p>
+          )}
         </div>
+      </div>
+    );
+  }
+
+  function GamePlayPage({ slug }: { slug: string }) {
+    const router = useRouter();
+    useEffect(() => {
+      router.replace(`/customer/active-games?game=${encodeURIComponent(slug)}`);
+    }, [router, slug]);
+
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-950 text-white">
+        <Loader2 className="animate-spin text-orange-500" aria-label="Loading ball-drop game" />
       </div>
     );
   }
@@ -187,17 +287,23 @@ export default function PlayPage() {
           >
             {/* Hero Section */}
             <div className="relative h-[40vh] overflow-hidden">
-              <img 
-                src={campaign?.storeImage || campaign?.imageUrl || '/placeholder-store.jpg'} 
-                alt={campaign?.businessName}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={campaign?.imageUrl || '/placeholder-store.jpg'}
+                alt={businessName}
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-orange-500 font-bold text-2xl shadow-xl mb-4">
-                  {campaign?.businessLogo}
+                <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-orange-500 font-bold text-2xl shadow-xl mb-4 overflow-hidden">
+                  {businessLogo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={businessLogo} alt={businessName} className="w-full h-full object-cover" />
+                  ) : (
+                    businessName[0]
+                  )}
                 </div>
                 <h1 className="text-white text-3xl font-extrabold tracking-tight drop-shadow-md">
-                  {campaign?.businessName}
+                  {businessName}
                 </h1>
               </div>
             </div>
@@ -207,7 +313,7 @@ export default function PlayPage() {
               <div className="bg-white rounded-3xl p-8 shadow-2xl border border-stone-200/50">
                 <div className="text-center mb-8">
                   <span className="text-[10px] font-bold tracking-[0.2em] text-orange-500 uppercase block mb-2">Exclusive Campaign</span>
-                  <h2 className="text-2xl font-black text-stone-900 mb-3">{campaign?.title}</h2>
+                  <h2 className="text-2xl font-black text-stone-900 mb-3">{campaign?.name}</h2>
                   <p className="text-stone-500 text-sm leading-relaxed">
                     {campaign?.description}
                   </p>
@@ -216,9 +322,9 @@ export default function PlayPage() {
                 <div className="space-y-4 mb-8">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 text-center">Win Amazing Rewards</h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {(campaign?.rewards || []).map((reward: any, i: number) => (
+                    {campaignPrizes.map((reward: any, i: number) => (
                       <div key={i} className="flex flex-col items-center p-4 rounded-2xl bg-stone-50 border border-stone-100 transition-transform hover:scale-[1.02]">
-                        <span className={`w-10 h-10 rounded-xl ${reward.color || 'bg-orange-500'} flex items-center justify-center text-white mb-2 shadow-sm`}>
+                        <span className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center text-white mb-2 shadow-sm">
                           {getRewardIcon(reward.name)}
                         </span>
                         <span className="text-[11px] font-bold text-stone-800 text-center">{reward.name}</span>
@@ -230,9 +336,9 @@ export default function PlayPage() {
 
                 <button 
                   onClick={handleStartPlaying}
-                  className="w-full bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-2xl font-black tracking-widest text-sm uppercase transition-all shadow-lg shadow-orange-500/25 active:scale-[0.98]"
+                  className="w-full bg-orange-500 hover:bg-orange-600 text-white py-5 rounded-2xl font-black tracking-wide text-sm transition-all shadow-lg shadow-orange-500/25 active:scale-[0.98]"
                 >
-                  Start Playing & Win
+                  {ctaLabel}
                 </button>
               </div>
             </div>
@@ -243,7 +349,7 @@ export default function PlayPage() {
           </motion.div>
         )}
 
-        {/* Step 3: Eligibility Check (Registration) */}
+        {/* Step 3: CHS authentication */}
         {step === 'eligibility' && (
           <motion.div 
             key="eligibility"
@@ -260,62 +366,16 @@ export default function PlayPage() {
                   </svg>
                 </div>
                 <h2 className="text-2xl font-black text-stone-900 mb-2">Claim Your Entry</h2>
-                <p className="text-stone-500 text-sm">Register quickly to unlock your daily game tokens and save your winnings.</p>
+                <p className="text-stone-500 text-sm">Sign in with Central Hub Solution to verify your eligibility and save your winnings.</p>
               </div>
 
-              <form onSubmit={handleRegister} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-stone-400 ml-1">Full Name</label>
-                  <input 
-                    type="text" 
-                    required
-                    placeholder="Enter your name" 
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-5 py-4 rounded-2xl bg-stone-50 border border-stone-100 text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-stone-400 ml-1">Email Address</label>
-                  <input 
-                    type="email" 
-                    required
-                    placeholder="name@example.com" 
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full px-5 py-4 rounded-2xl bg-stone-50 border border-stone-100 text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
-                  />
-                </div>
-
-                <button 
-                  type="submit"
-                  className="w-full bg-stone-900 hover:bg-stone-800 text-white py-5 rounded-2xl font-black tracking-widest text-sm uppercase transition-all shadow-xl active:scale-[0.98]"
-                >
-                  Verify & Play
-                </button>
-              </form>
-
-              <div className="mt-8 pt-6 border-t border-stone-100">
-                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest text-center mb-4">Or sign up with</p>
-                <div className="grid grid-cols-2 gap-4">
-                  <button className="flex items-center justify-center gap-2 py-3 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 transition-colors">
-                    <svg className="w-4 h-4" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-1 .67-2.28 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.16H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.84l3.66-2.75z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.16l3.66 2.75c.87-2.6 3.3-4.53 6.16-4.53z" />
-                    </svg>
-                    Google
-                  </button>
-                  <button className="flex items-center justify-center gap-2 py-3 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 hover:bg-stone-50 transition-colors">
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.844-1.026 1.417-2.467 1.274-3.83-1.235.052-2.73.818-3.614 1.856-.793.91-1.482 2.363-1.299 3.7.13.013.26.013.39.013 1.183 0 2.416-.714 3.25-1.74z" />
-                    </svg>
-                    Apple
-                  </button>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={handleChsSignIn}
+                className="w-full rounded-2xl bg-stone-900 py-5 text-sm font-black uppercase tracking-widest text-white shadow-xl transition-all hover:bg-stone-800 active:scale-[0.98]"
+              >
+                Continue with Central Hub Solution
+              </button>
             </div>
           </motion.div>
         )}
@@ -358,28 +418,35 @@ export default function PlayPage() {
                 </svg>
               </div>
               <h2 className="text-2xl font-black text-stone-900 mb-2">Access Granted</h2>
-              <p className="text-stone-500 text-sm mb-8">Your account is verified. Let's check your available tokens.</p>
+              <p className="text-stone-500 text-sm mb-8">Your account is verified. Let&apos;s check your available tokens.</p>
               
               <div className="bg-stone-50 border border-stone-100 rounded-2xl p-6 mb-8 flex items-center justify-between">
                 <div className="text-left">
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-stone-400 block mb-1">Play Balance</span>
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-stone-400 block mb-1">Weekly Plays Remaining</span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-black text-orange-500">{profile.availableSpins}</span>
+                    <span className="text-3xl font-black text-orange-500">{availableSpins}</span>
                     <span className="text-xs font-bold text-stone-400">Tokens</span>
                   </div>
                 </div>
                 <div className="flex flex-col gap-1 text-right">
-                  <span className="text-[10px] font-bold text-stone-600 bg-orange-100 px-2 py-0.5 rounded-full">1 Daily Ready</span>
-                  <span className="text-[10px] font-bold text-stone-400">{profile.availableSpins > 1 ? `+${profile.availableSpins - 1} Bonus` : 'No Bonus'}</span>
+                  <span className="text-[10px] font-bold text-stone-600 bg-orange-100 px-2 py-0.5 rounded-full">
+                    {dailyLimit
+                      ? 'Unlimited daily'
+                      : 'Loading limit...'}
+                  </span>
+                  <span className="text-[10px] font-bold text-stone-600 bg-stone-100 px-2 py-0.5 rounded-full">
+                    {weeklyLimit ? `${weeklyLimit.used}/${weeklyLimit.max} used this week` : 'Loading weekly limit...'}
+                  </span>
                 </div>
               </div>
 
-              {profile.availableSpins > 0 ? (
+              {canStartGame ? (
                 <button 
                   onClick={() => {
                     setStep('game_prep');
+                    const ctx = typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem('mcomspin_attribution') || '{}') : {};
                     playGame.mutate(
-                      { campaignId: campaign?.id },
+                      { businessId: ctx.businessId, qrCodeId: ctx.qrCodeId, attributionSource: ctx.source },
                       {
                         onSuccess: (res: any) => {
                           if (res?.sessionId) {
@@ -400,9 +467,13 @@ export default function PlayPage() {
                 </button>
               ) : (
                 <div className="space-y-4">
-                  <p className="text-xs font-bold text-red-500 bg-red-50 py-3 rounded-xl">No tokens remaining for today.</p>
+                  <p className="text-xs font-bold text-red-500 bg-red-50 py-3 rounded-xl">
+                    {eligibility?.limits?.campaign && eligibility.limits.campaign.used >= eligibility.limits.campaign.max
+                      ? 'You have reached this campaign’s play limit.'
+                      : 'No plays remaining this week.'}
+                  </p>
                   <p className="text-stone-400 text-[10px] uppercase font-bold tracking-widest leading-relaxed">
-                    Check back tomorrow for your daily token or make a purchase at any MCOM store to unlock more!
+                    Daily plays are unlimited. Your weekly or campaign play limit may still apply.
                   </p>
                 </div>
               )}
@@ -473,7 +544,7 @@ export default function PlayPage() {
             <p className="text-stone-400 text-xs font-bold uppercase tracking-widest mb-12">Take a look before we hide them!</p>
             
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 w-full max-w-xl">
-              {(campaign?.rewards || []).map((reward: any, i: number) => (
+              {campaignPrizes.map((reward: any, i: number) => (
                 <div key={i} className="h-32">
                   <GiftBox reward={reward} isRevealed={true} />
                 </div>
@@ -494,7 +565,7 @@ export default function PlayPage() {
             <h2 className="text-white text-2xl font-black uppercase tracking-[0.2em] mb-12">Watch Closely...</h2>
             
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 w-full max-w-xl">
-              {boxes.map((boxIndex, i) => (
+              {boxes.map((boxIndex) => (
                 <motion.div
                   key={boxIndex}
                   layoutId={`box-${boxIndex}`}
@@ -541,4 +612,8 @@ export default function PlayPage() {
       </AnimatePresence>
     </div>
   );
+}
+
+export default function PlayPage() {
+  return <CampaignPlayPage />;
 }

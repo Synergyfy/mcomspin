@@ -16,9 +16,10 @@ export class SendNotificationDto {
   @IsString()
   message: string;
 
-  @ApiProperty({ enum: NotificationChannel, isArray: true })
+  @ApiPropertyOptional({ enum: NotificationChannel, isArray: true })
+  @IsOptional()
   @IsEnum(NotificationChannel, { each: true })
-  channels: NotificationChannel[];
+  channels?: NotificationChannel[];
 
   @ApiPropertyOptional()
   @IsOptional()

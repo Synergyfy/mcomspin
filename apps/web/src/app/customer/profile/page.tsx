@@ -1,15 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useCustomerDashboard, useUpdateCustomerProfile } from '@/services/customer';
+import { useCurrentUser } from '@/services/auth/hook';
 import {
   User,
   Save,
-  Camera,
   Mail,
   Phone,
-  Heart,
   Zap,
   Gift,
   CheckCircle2,
@@ -22,12 +21,28 @@ const INTEREST_OPTIONS = [
 ];
 
 export default function ProfilePage() {
-  const { data: dashboard, isLoading } = useCustomerDashboard();
+  const { data: profile, isLoading: profileLoading, isError: profileError } = useCurrentUser();
+  const { data: dashboard, isLoading: dashboardLoading } = useCustomerDashboard();
   const updateProfile = useUpdateCustomerProfile();
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [interests, setInterests] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  const profile = (dashboard as any)?.profile ?? dashboard ?? {};
+  useEffect(() => {
+    if (!profile) return;
+    const savedInterests = profile.metadata?.interests;
+    setFirstName(profile.firstName ?? '');
+    setLastName(profile.lastName ?? '');
+    setPhone(profile.phone ?? '');
+    setInterests(Array.isArray(savedInterests)
+      ? savedInterests.filter((interest): interest is string => typeof interest === 'string')
+      : []);
+  }, [profile]);
 
-  if (isLoading) {
+  if (profileLoading || dashboardLoading) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
         <div className="w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
@@ -35,12 +50,14 @@ export default function ProfilePage() {
     );
   }
 
-  const [firstName, setFirstName] = useState(profile.firstName || '');
-  const [lastName, setLastName] = useState(profile.lastName || '');
-  const [phone, setPhone] = useState(profile.phone || '');
-  const [interests, setInterests] = useState<string[]>(profile.interests || profile.metadata?.interests || []);
-  const [saved, setSaved] = useState(false);
-  const [formError, setFormError] = useState('');
+  if (profileError || !profile) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-3xl border border-red-100 bg-white p-8 text-center">
+        <h1 className="text-xl font-bold text-stone-900">Profile unavailable</h1>
+        <p className="mt-2 text-sm text-stone-500">We couldn&apos;t load your account details. Please try again later.</p>
+      </div>
+    );
+  }
 
   const handleSave = () => {
     setFormError('');
@@ -87,44 +104,42 @@ export default function ProfilePage() {
             <div className="relative inline-block">
               <div className="w-28 h-28 rounded-full bg-gradient-to-br from-orange-400 to-orange-600 p-1 mx-auto">
                 <div className="w-full h-full rounded-full bg-white flex items-center justify-center overflow-hidden">
-                  {profile.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  {profile.avatar ? (
+                    <img src={profile.avatar} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (
                     <User className="w-12 h-12 text-stone-300" />
                   )}
                 </div>
               </div>
-              <button className="absolute bottom-1 right-1 w-8 h-8 bg-stone-900 rounded-full flex items-center justify-center text-white hover:bg-orange-500 transition-colors shadow-md">
-                <Camera className="w-4 h-4" />
-              </button>
             </div>
             <h2 className="text-xl font-black text-stone-900 mt-4 uppercase tracking-tight">
-              {profile.firstName || profile.name || 'Explorer'}
+              {profile.firstName || profile.name || 'Account'}
             </h2>
-            <p className="text-stone-400 text-xs font-medium mt-0.5">{profile.email || ''}</p>
+            <p className="text-stone-400 text-xs font-medium mt-0.5">{profile.email}</p>
             <div className="flex items-center justify-center gap-4 mt-6 pt-6 border-t border-stone-50">
               <div className="text-center">
                 <p className="text-[9px] font-black text-stone-300 uppercase tracking-widest">Points</p>
-                <p className="text-xl font-black text-orange-500">{profile.totalPoints || profile.points || 0}</p>
+                <p className="text-xl font-black text-orange-500">
+                  {typeof dashboard?.summary?.totalPoints === 'number'
+                    ? dashboard.summary.totalPoints.toLocaleString()
+                    : '—'}
+                </p>
               </div>
               <div className="w-px h-10 bg-stone-100" />
               <div className="text-center">
                 <p className="text-[9px] font-black text-stone-300 uppercase tracking-widest">Rank</p>
-                <p className="text-sm font-black text-stone-900 uppercase">Silver</p>
+                <p className="text-sm font-black text-stone-900 uppercase">Not tracked</p>
               </div>
             </div>
           </div>
 
           {/* Quick Links */}
           <div className="bg-white border border-stone-100 rounded-[2.5rem] p-6 shadow-sm space-y-2">
-            <Link href="/customer/wallet" className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-stone-50 transition-colors text-[11px] font-bold text-stone-600">
+            <Link href="/customer/my-rewards" className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-stone-50 transition-colors text-[11px] font-bold text-stone-600">
               <Gift className="w-4 h-4 text-orange-500" /> My Rewards
             </Link>
             <Link href="/customer/history" className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-stone-50 transition-colors text-[11px] font-bold text-stone-600">
               <Zap className="w-4 h-4 text-orange-500" /> Activity History
-            </Link>
-            <Link href="/customer/favorites" className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-stone-50 transition-colors text-[11px] font-bold text-stone-600">
-              <Heart className="w-4 h-4 text-orange-500" /> Favorites
             </Link>
           </div>
         </div>
@@ -162,7 +177,7 @@ export default function ProfilePage() {
                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Email</label>
                 <div className="flex items-center gap-3 px-5 py-4 bg-stone-50 border border-stone-100 rounded-2xl text-sm text-stone-400">
                   <Mail className="w-4 h-4" />
-                  <span className="font-medium">{profile.email || 'Not available'}</span>
+                  <span className="font-medium">{profile.email}</span>
                 </div>
               </div>
               <div className="space-y-2">

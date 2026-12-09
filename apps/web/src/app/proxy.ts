@@ -1,19 +1,27 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getAccessToken } from '@/services/token-store';
 import { initAuth } from '@/services/api';
+import { normalizeRoleName } from '@/services/auth/role-utils';
 
 export function AuthProxy({
   children,
   allowedRoles,
+  signInPath = '/auth',
 }: {
   children: React.ReactNode;
   allowedRoles: string[];
+  signInPath?: string;
 }) {
   const router = useRouter();
   const [verified, setVerified] = useState(false);
+
+  const redirectToSignIn = useCallback(() => {
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    router.replace(`${signInPath}?returnTo=${encodeURIComponent(returnTo)}`);
+  }, [router, signInPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,12 +33,12 @@ export function AuthProxy({
         const restored = await initAuth();
         if (cancelled) return;
         if (!restored) {
-          router.replace('/auth');
+          redirectToSignIn();
           return;
         }
         token = getAccessToken();
         if (!token) {
-          router.replace('/auth');
+          redirectToSignIn();
           return;
         }
       }
@@ -38,7 +46,7 @@ export function AuthProxy({
       try {
         const parts = token.split('.');
         if (parts.length !== 3) {
-          router.replace('/auth');
+          redirectToSignIn();
           return;
         }
 
@@ -53,33 +61,49 @@ export function AuthProxy({
         const payload = JSON.parse(jsonPayload);
 
         if (payload.exp && Date.now() >= payload.exp * 1000) {
-          router.replace('/auth');
+          redirectToSignIn();
           return;
         }
 
-        const userRoles = payload.roles || [];
+        const userRoles: string[] = Array.isArray(payload.roles)
+          ? payload.roles.map(normalizeRoleName)
+          : [];
         const hasRole = allowedRoles.some((r) =>
-          userRoles.map((role: string) => role.toLowerCase()).includes(r.toLowerCase())
+          userRoles.some((role) => role.toLowerCase() === r.toLowerCase())
         );
 
         if (!hasRole) {
-          router.replace('/auth');
+          redirectToSignIn();
           return;
         }
 
         if (!cancelled) setVerified(true);
       } catch {
-        if (!cancelled) router.replace('/auth');
+        if (!cancelled) redirectToSignIn();
       }
     }
 
     verify();
 
     return () => { cancelled = true; };
-  }, [router, allowedRoles]);
+  }, [router, allowedRoles, redirectToSignIn]);
 
   if (!verified) {
-    return null;
+    return React.createElement(
+      'main',
+      {
+        role: 'status',
+        className: 'flex min-h-screen items-center justify-center bg-[#fafaf9] font-body',
+      },
+      React.createElement(
+        'div',
+        { className: 'flex items-center gap-3 text-sm text-[#666]' },
+        React.createElement('span', {
+          className: 'h-5 w-5 animate-spin rounded-full border-2 border-[#f97316]/20 border-t-[#f97316]',
+        }),
+        React.createElement('span', null, 'Verifying your sign-in…'),
+      ),
+    );
   }
 
   return children as React.ReactElement;

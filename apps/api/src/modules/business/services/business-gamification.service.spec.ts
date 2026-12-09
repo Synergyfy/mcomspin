@@ -1,108 +1,109 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { BusinessGamificationService } from './business-gamification.service';
-import { PrismaService } from '../../../prisma/prisma.service';
-import { mockPrisma } from '../../../../test/mocks';
 
 describe('BusinessGamificationService', () => {
-  let service: BusinessGamificationService;
-  let prisma: typeof mockPrisma;
+  const createActivationService = (rewards: any[]) => {
+    const participation = { id: 'participation-1', status: 'Pending', rewards };
+    const prisma = {
+      businessLocation: { findMany: jest.fn().mockResolvedValue([]) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
+      game: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'game-1',
+          slug: 'business-game',
+          locationRule: { scope: 'All', cities: [] },
+          boxes: [
+            { id: 'box-1', order: 0, rewardSource: 'Business', rewardId: null, reward: null },
+            { id: 'box-2', order: 1, rewardSource: 'Business', rewardId: null, reward: null },
+          ],
+        }]),
+      },
+      businessGameParticipation: {
+        upsert: jest.fn().mockResolvedValue(participation),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(participation),
+        update: jest.fn().mockResolvedValue({ ...participation, status: 'Active' }),
+      },
+    } as any;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        BusinessGamificationService,
-        { provide: PrismaService, useValue: mockPrisma },
-      ],
-    }).compile();
+    return { prisma, service: new BusinessGamificationService(prisma) };
+  };
 
-    service = module.get<BusinessGamificationService>(BusinessGamificationService);
-    prisma = module.get(PrismaService);
-    jest.clearAllMocks();
+  it('lists all-city games without requiring a registered location', async () => {
+    const prisma = {
+      businessLocation: { findMany: jest.fn().mockResolvedValue([]) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
+      game: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'game-1',
+          slug: 'business-game',
+          locationRule: { scope: 'All', cities: [] },
+          boxes: [],
+        }]),
+      },
+      businessGameParticipation: {
+        upsert: jest.fn().mockResolvedValue({ id: 'participation-1', status: 'Pending', rewards: [] }),
+      },
+    } as any;
+    const service = new BusinessGamificationService(prisma);
+
+    const result = await service.getGames('business-1');
+
+    expect(result).toHaveLength(1);
+    expect(prisma.businessGameParticipation.upsert).toHaveBeenCalled();
   });
 
-  describe('getRotators', () => {
-    it('should return paginated rotators', async () => {
-      mockPrisma.rotator.findMany.mockResolvedValue([
-        { id: 'rot-1', name: 'Summer Promo', items: [], campaign: { id: 'c-1', name: 'C1' } },
-      ]);
-      mockPrisma.rotator.count.mockResolvedValue(1);
+  it('lists eligible games for businesses registered through legacy locations', async () => {
+    const prisma = {
+      businessLocation: { findMany: jest.fn().mockResolvedValue([]) },
+      location: { findMany: jest.fn().mockResolvedValue([{ city: 'London' }]) },
+      game: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'game-1',
+          slug: 'business-game',
+          locationRule: { scope: 'Cities', cities: ['London'] },
+          boxes: [{
+            id: 'box-1',
+            order: 0,
+            rewardSource: 'Business',
+            rewardId: null,
+            reward: null,
+          }],
+        }]),
+      },
+      businessGameParticipation: {
+        upsert: jest.fn().mockResolvedValue({ id: 'participation-1', status: 'Pending', rewards: [] }),
+      },
+    } as any;
+    const service = new BusinessGamificationService(prisma);
 
-      const result = await service.getRotators('biz-1', {});
-      expect(result.data).toHaveLength(1);
-      expect(result.meta.total).toBe(1);
+    const result = await service.getGames('business-1');
+
+    expect(result).toHaveLength(1);
+    expect(result[0].boxes[0]).toMatchObject({
+      id: 'box-1',
+      rewardSource: 'Business',
+      rewardId: null,
     });
-
-    it('should filter active rotators', async () => {
-      mockPrisma.rotator.findMany.mockResolvedValue([]);
-      mockPrisma.rotator.count.mockResolvedValue(0);
-
-      await service.getRotators('biz-1', { status: 'active' });
-      expect(mockPrisma.rotator.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ isActive: true }),
-        }),
-      );
-    });
+    expect(result[0].playUrl).toContain('businessId=business-1');
   });
 
-  describe('createRotator', () => {
-    it('should create rotator with items', async () => {
-      mockPrisma.campaign.create.mockResolvedValue({ id: 'camp-1' });
-      mockPrisma.rotator.create.mockResolvedValue({ id: 'rot-1' });
-      mockPrisma.rotatorItem.createMany.mockResolvedValue({ count: 1 });
-      mockPrisma.rotator.findUnique.mockResolvedValue({ id: 'rot-1', items: [{ id: 'item-1' }] });
+  it('allows activation when some business-supplied boxes are intentionally empty', async () => {
+    const { prisma, service } = createActivationService([{
+      gameBoxId: 'box-1',
+      reward: { isActive: true, deletedAt: null },
+    }]);
 
-      const result = await service.createRotator('biz-1', {
-        name: 'My Rotator',
-        type: 'product',
-        productIds: ['prod-1'],
-      });
-      expect(result!.id).toBe('rot-1');
-      expect(mockPrisma.rotatorItem.createMany).toHaveBeenCalled();
-    });
+    await expect(service.updateParticipationStatus('business-1', 'game-1', 'Active'))
+      .resolves.toMatchObject({ status: 'Active' });
+    expect(prisma.businessGameParticipation.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'Active' } }),
+    );
   });
 
-  describe('getGames', () => {
-    it('should return game configs', async () => {
-      mockPrisma.gameConfig.findMany.mockResolvedValue([
-        { id: 'gc-1', game: { id: 'g-1', name: 'Spin Wheel', type: 'SpinWheel' }, _count: { sessions: 10 } },
-      ]);
+  it('requires at least one active reward before activating participation', async () => {
+    const { prisma, service } = createActivationService([]);
 
-      const result = await service.getGames('biz-1');
-      expect(result).toHaveLength(1);
-      expect(result[0]._count.sessions).toBe(10);
-    });
-  });
-
-  describe('createGame', () => {
-    it('should create game config with existing game', async () => {
-      mockPrisma.game.findFirst.mockResolvedValue({ id: 'g-1', name: 'Spin Wheel', type: 'SpinWheel' });
-      mockPrisma.gameConfig.create.mockResolvedValue({ id: 'gc-1', game: { id: 'g-1' } });
-
-      const result = await service.createGame('biz-1', {
-        gameType: 'SpinWheel' as any,
-        name: 'Summer Spin',
-        rules: { maxPlays: 1 },
-      });
-      expect(result.id).toBe('gc-1');
-      expect(mockPrisma.gameConfig.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ gameId: 'g-1', businessId: 'biz-1' }),
-        }),
-      );
-    });
-
-    it('should create game if none exists for type', async () => {
-      mockPrisma.game.findFirst.mockResolvedValue(null);
-      mockPrisma.game.create.mockResolvedValue({ id: 'g-new', name: 'BallDrop', type: 'BallDrop' });
-      mockPrisma.gameConfig.create.mockResolvedValue({ id: 'gc-1', game: { id: 'g-new' } });
-
-      const result = await service.createGame('biz-1', {
-        gameType: 'BallDrop' as any,
-        name: 'Ball Drop Promo',
-      });
-      expect(result.id).toBe('gc-1');
-      expect(mockPrisma.game.create).toHaveBeenCalled();
-    });
+    await expect(service.updateParticipationStatus('business-1', 'game-1', 'Active'))
+      .rejects.toThrow('Assign at least one active reward');
+    expect(prisma.businessGameParticipation.update).not.toHaveBeenCalled();
   });
 });

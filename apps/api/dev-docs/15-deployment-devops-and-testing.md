@@ -132,6 +132,14 @@ JWT_EXPIRY=15m
 JWT_REFRESH_SECRET=
 JWT_REFRESH_EXPIRY=7d
 
+# Central Hub Solution SSO
+MCOM_SOLUTIONS_URL=
+MCOM_CLIENT_ID=
+MCOM_CLIENT_SECRET=
+MCOM_REDIRECT_URI=https://api.example.com/api/v1/auth/sso/callback
+MCOM_SCOPES=profile email business
+FRONTEND_URL=https://app.example.com
+
 # OAuth
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
@@ -168,6 +176,13 @@ NODE_ENV=production
 ```
 
 ## Database Operations
+
+### SuperAdmin Provisioning
+- `/admin` requires the `SuperAdmin` role; the local credential form is at `/admin-sign-in`, while CHS administrators can sign in through `/auth?returnTo=%2Fadmin`.
+- Set `SEED_SUPER_ADMIN_EMAIL` and `SEED_SUPER_ADMIN_PASSWORD` in the local environment; the password must be at least 12 characters.
+- From `apps/api`, run `npm run seed:super-admin` to idempotently provision the SuperAdmin role and account without altering demo records.
+- The seed command uses the configured `DATABASE_URL` and never prints credentials. Re-running it updates the account password to the configured value.
+- The full `npm run seed` also provisions this account, but recreates demo campaign/game records; use it only against an intended development database.
 
 ### Migration Strategy
 - Prisma Migrate for schema changes

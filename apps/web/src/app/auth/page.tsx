@@ -1,302 +1,90 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useLogin, useRegister, useForgotPassword } from '@/services/auth';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+
+const errorMessages: Record<string, string> = {
+  not_configured: 'Central Hub sign-in is not configured for this environment.',
+  invalid_state: 'Your sign-in session expired. Please try again.',
+  access_denied: 'Your Central Hub account does not currently have MCOMSpin access.',
+  identity_email_required: 'Central Hub did not provide an email for this account.',
+  token_exchange_failed: 'Central Hub sign-in succeeded, but MCOMSpin could not exchange the authorization code.',
+  userinfo_request_failed: 'MCOMSpin could not retrieve your identity from Central Hub.',
+  entitlement_request_failed: 'MCOMSpin could not verify your Central Hub access.',
+  invalid_sso_response: 'Central Hub returned an unexpected sign-in response.',
+  provider_authorization_failed: 'Central Hub signed you in but did not complete MCOMSpin authorization.',
+  chs_authentication_failed: 'MCOMSpin could not verify the Central Hub sign-in response.',
+  local_account_failed: 'Central Hub sign-in succeeded, but MCOMSpin could not link or create your account.',
+  session_setup_failed: 'MCOMSpin verified your Central Hub account but could not create a local session.',
+  super_admin_required: 'The admin console is restricted to SuperAdmin accounts.',
+  oauth_failed: 'We could not complete Central Hub sign-in. Please try again.',
+};
 
 export default function AuthPage() {
-  const router = useRouter();
-  const loginMutation = useLogin();
-  const registerMutation = useRegister();
-  const forgotPasswordMutation = useForgotPassword();
-  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotSent, setForgotSent] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regConfirm, setRegConfirm] = useState('');
-  const [error, setError] = useState('');
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (!loginEmail.trim() || !loginPassword.trim()) {
-      setError('Email and password are required');
-      return;
+  useEffect(() => {
+    const errorCode = new URLSearchParams(window.location.search).get('error');
+    if (errorCode) {
+      const tokenStatus = errorCode.match(/^token_exchange_failed_(\d{3})$/)?.[1];
+      const message = tokenStatus === '401'
+        ? 'Central Hub rejected MCOMSpin’s client credentials.'
+        : tokenStatus === '400'
+          ? 'Central Hub rejected the authorization code or registered redirect URI.'
+          : tokenStatus
+            ? `Central Hub’s token exchange failed (HTTP ${tokenStatus}).`
+            : errorMessages[errorCode] || 'Sign-in failed. Please try again.';
+      setError(message);
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail)) {
-      setError('Please enter a valid email address');
-      return;
-    }
-    loginMutation.mutate(
-      { email: loginEmail, password: loginPassword },
-      {
-        onSuccess: (data) => {
-          const role = data.user?.role || (data.user as any)?.roles?.[0];
-          if (role === 'SuperAdmin' || role === 'BoroughAdmin') {
-            router.push('/admin');
-          } else if (role === 'Customer') {
-            router.push('/customer');
-          } else {
-            router.push('/dashboard');
-          }
-        },
-        onError: (err: any) => {
-          setError(err?.response?.data?.error?.message || err?.message || 'Login failed');
-        },
-      },
-    );
+  }, []);
+
+  const startSignIn = () => {
+    setIsRedirecting(true);
+    setError(null);
+
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5005/api/v1').replace(/\/+$/, '');
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = params.get('returnTo');
+    const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+    window.location.assign(`${apiUrl}/auth/sso/login${query}`);
   };
-
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (!regName.trim() || !regEmail.trim() || !regPassword.trim() || !regConfirm.trim()) {
-      setError('All fields are required');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail)) {
-      setError('Please enter a valid email address');
-      return;
-    }
-    if (regPassword.length < 6) {
-      setError('Password must be at least 6 characters');
-      return;
-    }
-    if (regPassword !== regConfirm) {
-      setError('Passwords do not match');
-      return;
-    }
-    registerMutation.mutate(
-      {
-        email: regEmail,
-        password: regPassword,
-        firstName: regName,
-        lastName: '',
-      },
-      {
-        onSuccess: (data) => {
-          const role = data.user?.role || (data.user as any)?.roles?.[0];
-          if (role === 'SuperAdmin' || role === 'BoroughAdmin') {
-            router.push('/admin');
-          } else if (role === 'Customer') {
-            router.push('/customer');
-          } else {
-            router.push('/dashboard');
-          }
-        },
-        onError: (err: any) => {
-          setError(err?.response?.data?.error?.message || err?.message || 'Registration failed');
-        },
-      },
-    );
-  };
-
-  const isPending = loginMutation.isPending || registerMutation.isPending;
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center px-4 py-16 relative overflow-hidden font-body">
-      {/* Ambient glows */}
-      <div className="fixed top-[-20%] right-[-10%] w-[600px] h-[600px] bg-[#f97316]/[0.04] rounded-full blur-[200px] pointer-events-none" />
-      <div className="fixed bottom-[-20%] left-[-10%] w-[500px] h-[500px] bg-[#f97316]/[0.03] rounded-full blur-[180px] pointer-events-none" />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-4 py-16 font-body">
+      <div className="fixed right-[-10%] top-[-20%] h-[600px] w-[600px] rounded-full bg-[#f97316]/[0.04] blur-[200px]" />
+      <div className="fixed bottom-[-20%] left-[-10%] h-[500px] w-[500px] rounded-full bg-[#f97316]/[0.03] blur-[180px]" />
 
-      <div className="w-full max-w-md relative z-10">
-        {/* Brand */}
-        <div className="text-center mb-10">
-          <a href="/" className="inline-flex items-center gap-2.5 group">
-            <span className="w-3 h-3 bg-[#f97316] rounded-full shadow-[0_0_12px_rgba(249,115,22,0.4)] group-hover:shadow-[0_0_20px_rgba(249,115,22,0.6)] transition-shadow" />
-            <span className="font-display font-bold text-xl tracking-tight text-[#1a1a1a]">MComSpin</span>
-          </a>
-          <p className="text-[13px] text-[#999] mt-3 leading-relaxed">
-            Business Engagement & Monetization Infrastructure
-          </p>
-        </div>
+      <section className="relative z-10 w-full max-w-md rounded-2xl border border-[#eee] bg-white p-8 text-center shadow-xl shadow-black/[0.04]">
+        <Link href="/" className="mb-8 inline-flex items-center gap-2.5">
+          <span className="h-3 w-3 rounded-full bg-[#f97316]" />
+          <span className="font-display text-xl font-bold tracking-tight text-[#1a1a1a]">MComSpin</span>
+        </Link>
 
-        {/* Auth Card */}
-        <div className="bg-white rounded-2xl border border-[#eee] shadow-xl shadow-black/[0.04] p-8 space-y-6">
-          {/* Tab switcher */}
-          <div className="flex rounded-xl bg-[#f5f5f3] p-1">
-            <button
-              onClick={() => setActiveTab('login')}
-              className={`flex-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] rounded-lg transition-all duration-200 ${
-                activeTab === 'login'
-                  ? 'bg-white text-[#1a1a1a] shadow-sm'
-                  : 'text-[#999] hover:text-[#666]'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => setActiveTab('register')}
-              className={`flex-1 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] rounded-lg transition-all duration-200 ${
-                activeTab === 'register'
-                  ? 'bg-white text-[#1a1a1a] shadow-sm'
-                  : 'text-[#999] hover:text-[#666]'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-[12px] rounded-xl px-4 py-3">
-              {error}
-            </div>
-          )}
-
-          {/* Login Form */}
-          {activeTab === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Email Address</label>
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="you@business.com"
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Password</label>
-                <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <label className="flex items-center gap-2 text-[#888] cursor-pointer">
-                  <input type="checkbox" className="accent-[#f97316] w-3.5 h-3.5 rounded" />
-                  Remember me
-                </label>
-                <button onClick={() => setShowForgotPassword(true)} className="text-[#f97316] font-semibold hover:underline text-[11px] bg-transparent border-none cursor-pointer">Forgot password?</button>
-              </div>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="w-full bg-[#1a1a1a] hover:bg-[#f97316] text-white py-3.5 rounded-xl text-[11px] font-bold uppercase tracking-[0.15em] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-              >
-                {isPending ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
-          )}
-
-          {/* Register Form */}
-          {activeTab === 'register' && (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Business Name</label>
-                <input
-                  type="text"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="Your Business Co."
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Email Address</label>
-                <input
-                  type="email"
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="you@business.com"
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Password</label>
-                <input
-                  type="password"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Confirm Password</label>
-                <input
-                  type="password"
-                  value={regConfirm}
-                  onChange={(e) => setRegConfirm(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="w-full bg-[#1a1a1a] hover:bg-[#f97316] text-white py-3.5 rounded-xl text-[11px] font-bold uppercase tracking-[0.15em] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-              >
-                {isPending ? 'Creating account...' : 'Create Account'}
-              </button>
-            </form>
-          )}
-
-          {/* Forgot Password Form */}
-          {showForgotPassword && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-bold text-[#1a1a1a]">Reset Password</h3>
-                <button
-                  onClick={() => { setShowForgotPassword(false); setForgotSent(false); setForgotEmail(''); }}
-                  className="text-[11px] text-[#999] hover:text-[#666] bg-transparent border-none cursor-pointer"
-                >
-                  Back
-                </button>
-              </div>
-              {forgotSent ? (
-                <p className="text-[12px] text-[#666] leading-relaxed">
-                  If an account with that email exists, a reset link has been sent.
-                </p>
-              ) : (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!forgotEmail.trim()) return;
-                    forgotPasswordMutation.mutate(
-                      { email: forgotEmail },
-                      { onSuccess: () => setForgotSent(true), onError: () => setForgotSent(true) },
-                    );
-                  }}
-                  className="space-y-4"
-                >
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#888] mb-1.5">Email Address</label>
-                    <input
-                      type="email"
-                      value={forgotEmail}
-                      onChange={(e) => setForgotEmail(e.target.value)}
-                      placeholder="you@business.com"
-                      className="w-full px-4 py-3 rounded-xl border border-[#eee] bg-[#fafaf9] text-sm text-[#1a1a1a] placeholder:text-[#ccc] focus:outline-none focus:border-[#f97316]/40 focus:ring-2 focus:ring-[#f97316]/10 transition-all"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={forgotPasswordMutation.isPending}
-                    className="w-full bg-[#1a1a1a] hover:bg-[#f97316] text-white py-3.5 rounded-xl text-[11px] font-bold uppercase tracking-[0.15em] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-                  >
-                    {forgotPasswordMutation.isPending ? 'Sending...' : 'Send Reset Link'}
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer link */}
-        <p className="text-center text-[11px] text-[#bbb] mt-8">
-          <a href="/" className="hover:text-[#f97316] transition-colors">← Back to MComSpin</a>
+        <h1 className="mb-2 text-2xl font-bold text-[#1a1a1a]">Sign in to MComSpin</h1>
+        <p className="mb-7 text-sm leading-relaxed text-[#777]">
+          Use your Central Hub Solution account. Your CHS identity and access will be verified before you continue.
         </p>
-      </div>
-    </div>
+
+        {error && (
+          <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={startSignIn}
+          disabled={isRedirecting}
+          className="w-full rounded-xl bg-[#1a1a1a] px-4 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#f97316] disabled:cursor-wait disabled:opacity-60"
+        >
+          {isRedirecting ? 'Connecting to Central Hub…' : 'Continue with Central Hub Solution'}
+        </button>
+
+        <p className="mt-6 text-xs leading-relaxed text-[#999]">
+          New to MCOM? Create or manage your account through Central Hub Solution.
+        </p>
+      </section>
+    </main>
   );
 }

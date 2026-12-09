@@ -6,14 +6,14 @@ export class CustomerDiscoverService {
   constructor(private prisma: PrismaService) {}
 
   async discover(query: {
-    type?: 'campaigns' | 'businesses' | 'rewards';
+    type?: 'businesses' | 'rewards';
     category?: string;
     borough?: string;
     search?: string;
     page?: number;
     limit?: number;
   }) {
-    const { type = 'campaigns', category, borough, search, page = 1, limit = 20 } = query;
+    const { type = 'businesses', category, borough, search, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
     if (type === 'businesses') {
@@ -68,31 +68,7 @@ export class CustomerDiscoverService {
       return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
     }
 
-    const where: any = { status: 'Active', isPublic: true, deletedAt: null };
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-    if (borough) {
-      where.businesses = { some: { business: { businessLocations: { some: { location: { borough: { name: { equals: borough, mode: 'insensitive' } } } } } } } };
-    }
-
-    const [data, total] = await Promise.all([
-      this.prisma.campaign.findMany({
-        where,
-        include: {
-          businesses: { include: { business: { select: { id: true, name: true, logoUrl: true, slug: true } } } },
-          _count: { select: { rewards: true } },
-        },
-        skip,
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.campaign.count({ where }),
-    ]);
-    return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
   }
 
   async searchBusinesses(query: {

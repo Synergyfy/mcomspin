@@ -47,8 +47,18 @@ export default function HistoryPage() {
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data: activityData, isLoading: activityLoading, isError: activityError } = useCustomerActivity({ page, limit: 10 });
-  const { data: redemptionData, isLoading: redemptionLoading, isError: redemptionError } = useRedemptionHistory();
+  const {
+    data: activityData,
+    isLoading: activityLoading,
+    isError: activityError,
+    refetch: refetchActivity,
+  } = useCustomerActivity({ page, limit: 10 });
+  const {
+    data: redemptionData,
+    isLoading: redemptionLoading,
+    isError: redemptionError,
+    refetch: refetchRedemptions,
+  } = useRedemptionHistory();
 
   const activityLog = React.useMemo(() => {
     if (!activityData) return [];
@@ -117,25 +127,31 @@ export default function HistoryPage() {
           </p>
         </div>
 
-        {/* Quick Stats */}
+        {/* Current-page activity and full redemption history */}
         <div className="flex items-center gap-4 bg-white border border-stone-100 rounded-[2rem] px-8 py-5 shadow-sm">
           <div className="text-center">
-            <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Plays</p>
+            <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Plays · page</p>
             <p className="text-2xl font-black text-stone-900 leading-tight">
-              {activityLog.filter((a: any) => a.activityType === 'Purchase' || a.activityType === 'View').length}
+              {activityLoading || activityError
+                ? '—'
+                : activityLog.filter((a: any) => a.activityType === 'Purchase' || a.activityType === 'View').length}
             </p>
           </div>
           <div className="w-px h-10 bg-stone-100" />
           <div className="text-center">
-            <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Wins</p>
+            <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Wins · page</p>
             <p className="text-2xl font-black text-orange-500 leading-tight">
-              {activityLog.filter((a: any) => a.activityType === 'Purchase').length}
+              {activityLoading || activityError
+                ? '—'
+                : activityLog.filter((a: any) => a.activityType === 'Purchase').length}
             </p>
           </div>
           <div className="w-px h-10 bg-stone-100" />
           <div className="text-center">
             <p className="text-[10px] font-black text-stone-300 uppercase tracking-widest">Redeemed</p>
-            <p className="text-2xl font-black text-stone-900 leading-tight">{redemptions.length}</p>
+            <p className="text-2xl font-black text-stone-900 leading-tight">
+              {redemptionLoading || redemptionError ? '—' : redemptions.length}
+            </p>
           </div>
         </div>
       </header>
@@ -197,7 +213,7 @@ export default function HistoryPage() {
               <p className="text-stone-400 text-sm font-medium">Could not load activity history. Please try again.</p>
             </div>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => void refetchActivity()}
               className="mt-2 bg-stone-900 hover:bg-orange-500 text-white px-8 py-3 rounded-2xl text-[11px] font-bold uppercase tracking-widest transition-all shadow-lg"
             >
               Retry
@@ -225,6 +241,19 @@ export default function HistoryPage() {
               Browse Games
             </Link>
           </motion.div>
+        )}
+
+        {redemptionError && tab === 'all' && (
+          <div className="rounded-3xl border border-red-100 bg-white p-6 text-center">
+            <p className="text-sm font-bold text-stone-900">Redemption history unavailable</p>
+            <p className="mt-1 text-xs text-stone-500">The API did not return your redemption history.</p>
+            <button
+              onClick={() => void refetchRedemptions()}
+              className="mt-4 rounded-xl bg-stone-900 px-5 py-2 text-[10px] font-bold uppercase tracking-widest text-white"
+            >
+              Retry
+            </button>
+          </div>
         )}
 
         {!activityLoading && !activityError && filteredActivity.length > 0 && (
@@ -311,7 +340,7 @@ export default function HistoryPage() {
         )}
 
         {/* Redemption History Section */}
-        {tab === 'all' && redemptions.length > 0 && (
+        {tab === 'all' && !redemptionError && redemptions.length > 0 && (
           <section className="bg-white border border-stone-100 rounded-[2.5rem] p-8 shadow-sm">
             <div className="flex items-center gap-3 mb-6">
               <Ticket className="w-5 h-5 text-orange-500" />
@@ -336,8 +365,8 @@ export default function HistoryPage() {
               ))}
             </div>
             {redemptions.length > 4 && (
-              <Link href="/customer/wallet" className="block text-center text-[10px] font-black text-orange-500 uppercase tracking-widest hover:underline mt-6">
-                View All in Wallet
+              <Link href="/customer/my-rewards" className="block text-center text-[10px] font-black text-orange-500 uppercase tracking-widest hover:underline mt-6">
+                View All Rewards
               </Link>
             )}
           </section>
@@ -353,7 +382,7 @@ export default function HistoryPage() {
             Every Move <br className="sm:hidden" />Counts.
           </h2>
           <p className="text-stone-400 text-sm font-medium">
-            Your complete journey is logged transparently. Every spin, every win, every redemption — all verifiable on-chain.
+            Review activity recorded to your account, then browse available games for your next play.
           </p>
           <Link
             href="/customer/active-games"

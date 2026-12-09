@@ -19,8 +19,6 @@ export const customerKeys = {
   },
   activity: ['customer', 'activity'] as const,
   notifications: ['customer', 'notifications'] as const,
-  leaderboard: ['customer', 'leaderboard'] as const,
-  achievements: ['customer', 'leaderboard', 'achievements'] as const,
   rewards: {
     all: ['customer', 'rewards'] as const,
     detail: (id: string) => ['customer', 'rewards', id] as const,
@@ -32,9 +30,14 @@ export const customerKeys = {
 /* ─── Profile ─── */
 
 export function useUpdateCustomerProfile() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       api.put('/customer/profile', payload).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['user', 'me'] });
+      queryClient.invalidateQueries({ queryKey: customerKeys.dashboard });
+    },
   });
 }
 
@@ -101,11 +104,15 @@ export function useDiscover(params?: Record<string, string>) {
 
 /* ─── Games ─── */
 
-export function useGameEligibility(params?: { gameId?: string; campaignId?: string }) {
+export function useGameEligibility(
+  params?: { gameId?: string; campaignId?: string; businessId?: string },
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...customerKeys.games.eligibility, params],
     queryFn: () =>
       api.get('/customer/games/eligibility', { params }).then((r) => r.data.data ?? r.data),
+    ...options,
   });
 }
 
@@ -123,11 +130,18 @@ export function usePlayGame() {
 export function useDropBall() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { sessionId: string; boxIndex: number }) =>
+    mutationFn: (payload: { sessionId: string; idempotencyKey?: string }) =>
       api.post('/customer/games/drop', payload).then((r) => r.data.data ?? r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customerKeys.games.eligibility });
     },
+  });
+}
+
+export function useTrackGameCtaClick() {
+  return useMutation({
+    mutationFn: (payload: { sessionId: string }) =>
+      api.post('/customer/games/cta-click', payload).then((r) => r.data.data ?? r.data),
   });
 }
 
@@ -181,24 +195,6 @@ export function useMarkNotificationRead() {
   });
 }
 
-/* ─── Leaderboard ─── */
-
-export function useLeaderboard() {
-  return useQuery({
-    queryKey: customerKeys.leaderboard,
-    queryFn: () =>
-      api.get('/customer/leaderboard').then((r) => r.data.data ?? r.data),
-  });
-}
-
-export function useAchievements() {
-  return useQuery({
-    queryKey: customerKeys.achievements,
-    queryFn: () =>
-      api.get('/customer/leaderboard/achievements').then((r) => r.data.data ?? r.data),
-  });
-}
-
 /* ─── Rewards ─── */
 
 export function useCustomerRewards() {
@@ -221,7 +217,7 @@ export function useCustomerReward(id: string) {
 export function useRedeemReward() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { rewardId: string; qrCode?: string }) =>
+    mutationFn: (payload: { rewardId: string }) =>
       api.post('/customer/rewards/redeem', payload).then((r) => r.data.data ?? r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customerKeys.rewards.all });

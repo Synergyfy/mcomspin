@@ -10,7 +10,6 @@ export class CustomerDashboardService {
       activeRewards,
       totalPlays,
       totalWins,
-      featuredCampaigns,
       trendingRewards,
       recentActivity,
       nearbyBusinesses,
@@ -20,15 +19,6 @@ export class CustomerDashboardService {
       }),
       this.prisma.gameSession.count({ where: { customerId } }),
       this.prisma.gameSession.count({ where: { customerId, isWin: true } }),
-      this.prisma.campaign.findMany({
-        where: { status: 'Active', isPublic: true, deletedAt: null },
-        include: {
-          businesses: { include: { business: { select: { id: true, name: true, logoUrl: true, slug: true } } } },
-          _count: { select: { rewards: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 6,
-      }),
       this.prisma.reward.findMany({
         where: { isActive: true, deletedAt: null },
         include: { inventories: { include: { business: { select: { id: true, name: true, logoUrl: true } } }, take: 1 } },
@@ -60,7 +50,7 @@ export class CustomerDashboardService {
         totalWins,
         totalPoints: totalPoints._sum.points ?? 0,
       },
-      featuredCampaigns,
+      featuredCampaigns: [],
       trendingRewards,
       recentActivity,
       nearbyBusinesses,

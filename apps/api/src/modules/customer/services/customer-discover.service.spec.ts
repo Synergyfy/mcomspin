@@ -21,16 +21,6 @@ describe('CustomerDiscoverService', () => {
   });
 
   describe('discover', () => {
-    it('should discover campaigns by default', async () => {
-      mockPrisma.campaign.findMany.mockResolvedValue([{ id: 'camp-1', name: 'Campaign' }]);
-      mockPrisma.campaign.count.mockResolvedValue(1);
-
-      const result = await service.discover({});
-
-      expect(result.data).toHaveLength(1);
-      expect(result.meta.total).toBe(1);
-    });
-
     it('should discover businesses when type=businesses', async () => {
       mockPrisma.business.findMany.mockResolvedValue([{ id: 'biz-1', name: 'Biz' }]);
       mockPrisma.business.count.mockResolvedValue(1);
@@ -50,9 +40,6 @@ describe('CustomerDiscoverService', () => {
     });
 
     it('should apply search and pagination', async () => {
-      mockPrisma.campaign.findMany.mockResolvedValue([]);
-      mockPrisma.campaign.count.mockResolvedValue(0);
-
       const result = await service.discover({ search: 'test', page: 2, limit: 10 });
 
       expect(result.meta.page).toBe(2);

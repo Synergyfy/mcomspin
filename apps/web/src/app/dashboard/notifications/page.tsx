@@ -1,102 +1,83 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useSendBusinessNotification } from '@/services/business';
+import React from 'react';
+import {
+  useBusinessNotifications,
+  useMarkAllBusinessNotificationsRead,
+  useMarkBusinessNotificationRead,
+} from '@/services/business';
 
 export default function NotificationsPage() {
-  const sendNotification = useSendBusinessNotification();
-  const [message, setMessage] = useState('');
-  const [sendError, setSendError] = useState('');
-  const [channels, setChannels] = useState({
-    email: true,
-    sms: false,
-    push: true,
-  });
+  const notificationsQuery = useBusinessNotifications();
+  const markRead = useMarkBusinessNotificationRead();
+  const markAllRead = useMarkAllBusinessNotificationsRead();
 
-  const alerts: any[] = [];
-
-  const handleSend = () => {
-    if (!message.trim()) {
-      setSendError('Message cannot be empty');
-      return;
-    }
-    setSendError('');
-    sendNotification.mutate(
-      { message, channels } as any,
-      { onError: (err: any) => setSendError(err?.response?.data?.message ?? 'Failed to send notification') },
-    );
-  };
+  const data = notificationsQuery.data;
+  const notifications = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  const unreadCount = notifications.filter((notification: any) => !notification.isRead).length;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-12 pb-20">
-      <div>
+    <div className="mx-auto max-w-4xl space-y-8 pb-20">
+      <header>
         <h2 className="text-2xl font-bold text-[#1a1a1a]">Notifications</h2>
-        <p className="text-[#888] mt-1">Configure how and when you communicate with your customers.</p>
-      </div>
+        <p className="mt-1 text-[#888]">Notifications for your signed-in business account.</p>
+      </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Channels */}
-        <section className="bg-white rounded-[40px] border border-[#eee] p-8 shadow-sm space-y-6">
-          <h3 className="text-lg font-bold text-[#1a1a1a]">Delivery Channels</h3>
-          <div className="space-y-4">
-            {Object.entries(channels).map(([key, val]: [any, any]) => (
-              <div key={key} className="flex items-center justify-between p-4 bg-[#fafaf9] rounded-2xl border border-[#f0f0ee]">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center border border-[#eee]">
-                    {key === 'email' && '✉️'}
-                    {key === 'sms' && '📱'}
-                    {key === 'push' && '🔔'}
-                  </div>
-                  <span className="text-[14px] font-bold text-[#1a1a1a] capitalize">{key}</span>
-                </div>
-                <button
-                  onClick={() => setChannels(prev => ({ ...prev, [key]: !val }))}
-                  className={`w-11 h-6 flex items-center rounded-full px-1 transition-colors ${val ? 'bg-[#f97316]' : 'bg-[#e2e2e0]'}`}
-                >
-                  <div className={`bg-white w-4 h-4 rounded-full shadow-sm transform transition-transform ${val ? 'translate-x-5' : 'translate-x-0'}`} />
-                </button>
-              </div>
-            ))}
+      <section className="rounded-3xl border border-[#eee] bg-white p-6 shadow-sm sm:p-8">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-lg font-bold text-[#1a1a1a]">Your inbox</h3>
+            <p className="mt-1 text-xs text-[#888]">{unreadCount} unread</p>
           </div>
-        </section>
-
-        {/* Alert Types */}
-        <section className="bg-[#1a1a1a] rounded-[40px] p-8 text-white space-y-6">
-          <h3 className="text-lg font-bold">Automated Alerts</h3>
-          <div className="space-y-6">
-            {alerts.map((alert: any, i: any) => (
-              <div key={i} className="flex gap-4">
-                <div className="pt-1">
-                  <input type="checkbox" defaultChecked={alert.enabled} className="w-5 h-5 rounded-lg border-white/20 bg-white/5 text-[#f97316] focus:ring-[#f97316]" />
-                </div>
-                <div>
-                  <p className="text-[14px] font-bold">{alert.type}</p>
-                  <p className="text-[12px] text-white/50 mt-1">{alert.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* Broadcast Mockup */}
-      <section className="bg-white rounded-[40px] border border-[#eee] p-8 shadow-sm">
-        <h3 className="text-lg font-bold text-[#1a1a1a] mb-6">Send Broadcast Message</h3>
-        <div className="space-y-4">
-          <textarea 
-            placeholder="Write a message to all active customers..." 
-            value={message}
-            onChange={(e) => { setMessage(e.target.value); setSendError(''); }}
-            className="w-full bg-[#f5f5f3] rounded-3xl p-6 text-[14px] outline-none border border-transparent focus:border-[#f97316] transition-all resize-none h-32"
-          />
-          {sendError && <p className="text-[13px] text-red-500 font-medium">{sendError}</p>}
-          <div className="flex justify-end">
-            <button onClick={handleSend} disabled={sendNotification.isPending} className="px-8 py-3 bg-[#f97316] text-white rounded-2xl font-bold text-[13px] hover:bg-[#ea580c] transition-all shadow-lg shadow-[#f97316]/20 disabled:opacity-50">
-              {sendNotification.isPending ? 'Sending...' : `Send to ${Intl.NumberFormat().format(1295)} Customers`}
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => markAllRead.mutate()}
+              disabled={markAllRead.isPending}
+              className="text-xs font-bold text-[#f97316] disabled:opacity-50"
+            >
+              {markAllRead.isPending ? 'Marking…' : 'Mark all as read'}
             </button>
-          </div>
+          )}
         </div>
+
+        {notificationsQuery.isLoading ? (
+          <p className="text-sm text-[#888]">Loading your notifications…</p>
+        ) : notificationsQuery.isError ? (
+          <p role="alert" className="text-sm text-red-600">Could not load your notifications.</p>
+        ) : notifications.length === 0 ? (
+          <p className="rounded-2xl bg-[#f8f8f7] px-5 py-6 text-sm text-[#888]">You don’t have any notifications yet.</p>
+        ) : (
+          <ul className="divide-y divide-[#eee]">
+            {notifications.map((notification: any) => (
+              <li key={notification.id} className="flex items-start justify-between gap-4 py-4">
+                <div className="min-w-0">
+                  <p className={`text-sm ${notification.isRead ? 'font-semibold text-[#555]' : 'font-bold text-[#1a1a1a]'}`}>
+                    {notification.title}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-[#666]">{notification.body}</p>
+                  {notification.createdAt && (
+                    <time className="mt-2 block text-[11px] text-[#aaa]">
+                      {new Date(notification.createdAt).toLocaleString()}
+                    </time>
+                  )}
+                </div>
+                {!notification.isRead && (
+                  <button
+                    type="button"
+                    onClick={() => markRead.mutate(notification.id)}
+                    disabled={markRead.isPending}
+                    className="shrink-0 rounded-lg border border-[#eee] px-3 py-1.5 text-[11px] font-bold text-[#777] hover:bg-[#f8f8f7] disabled:opacity-50"
+                  >
+                    Mark read
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
     </div>
   );
 }

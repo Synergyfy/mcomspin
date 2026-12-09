@@ -57,25 +57,6 @@ export class PublicController {
     return this.publicService.getBusiness(id);
   }
 
-  @Get('campaigns')
-  @ApiOperation({ summary: 'List campaigns' })
-  @ApiQuery({ name: 'boroughId', required: false })
-  @ApiQuery({ name: 'page', required: false })
-  @ApiQuery({ name: 'limit', required: false })
-  getCampaigns(
-    @Query('boroughId') boroughId?: string,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-  ) {
-    return this.publicService.getCampaigns({ boroughId, page, limit });
-  }
-
-  @Get('campaigns/:id')
-  @ApiOperation({ summary: 'Get campaign detail' })
-  getCampaign(@Param('id') id: string) {
-    return this.publicService.getCampaign(id);
-  }
-
   @Get('promotions')
   @ApiOperation({ summary: 'List promotions' })
   @ApiQuery({ name: 'type', required: false })
@@ -149,5 +130,23 @@ export class PublicController {
   @ApiQuery({ name: 'limit', required: false })
   getLeaderboard(@Query('limit') limit?: number) {
     return this.publicService.getLeaderboard(limit);
+  }
+
+  @Get('games')
+  @ApiOperation({ summary: 'List active player-facing games' })
+  getActiveGames() {
+    return this.publicService.getActiveGames();
+  }
+
+  @Get('games/by-slug/:slug')
+  @ApiOperation({ summary: 'Get safe player-facing game details by slug' })
+  getGameBySlug(@Param('slug') slug: string, @Query('businessId') businessId?: string) {
+    return this.publicService.getGameBySlug(slug, businessId);
+  }
+
+  @Get('play/:code')
+  @ApiOperation({ summary: 'Resolve QR/play code to business attribution' })
+  getPlayContext(@Param('code') code: string) {
+    return this.publicService.getPlayContext(code);
   }
 }

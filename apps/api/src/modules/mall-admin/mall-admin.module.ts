@@ -8,7 +8,6 @@ import { MallMembershipsController } from './controllers/mall-memberships.contro
 import { MallCommunityController } from './controllers/mall-community.controller';
 import { MallModerationController } from './controllers/mall-moderation.controller';
 import { MallOperationsController } from './controllers/mall-operations.controller';
-import { MallCampaignsController } from './controllers/mall-campaigns.controller';
 import { MallGamificationController } from './controllers/mall-gamification.controller';
 import { MallDashboardService } from './services/mall-dashboard.service';
 import { MallMarketplaceService } from './services/mall-marketplace.service';
@@ -18,7 +17,6 @@ import { MallMembershipsService } from './services/mall-memberships.service';
 import { MallCommunityService } from './services/mall-community.service';
 import { MallModerationService } from './services/mall-moderation.service';
 import { MallOperationsService } from './services/mall-operations.service';
-import { MallCampaignsService } from './services/mall-campaigns.service';
 import { MallGamificationService } from './services/mall-gamification.service';
 
 @Module({
@@ -32,7 +30,6 @@ import { MallGamificationService } from './services/mall-gamification.service';
     MallCommunityController,
     MallModerationController,
     MallOperationsController,
-    MallCampaignsController,
     MallGamificationController,
   ],
   providers: [
@@ -44,7 +41,6 @@ import { MallGamificationService } from './services/mall-gamification.service';
     MallCommunityService,
     MallModerationService,
     MallOperationsService,
-    MallCampaignsService,
     MallGamificationService,
   ],
 })

@@ -14,12 +14,27 @@ function SkeletonCard() {
 }
 
 export default function AnalyticsPage() {
-  const { data: analyticsData, isLoading } = useBusinessAnalytics();
+  const { data: analyticsData, isLoading, isError } = useBusinessAnalytics();
 
   const campaignStats: any[] = (analyticsData as any)?.campaignStats ?? [];
-  const popularRewards: any[] = (analyticsData as any)?.popularRewards ?? [];
+  const recentCtaClicks: any[] = (analyticsData as any)?.recentCtaClicks ?? [];
   const customerMetrics: any[] = (analyticsData as any)?.customerMetrics ?? [];
   const totalCustomers: number = (analyticsData as any)?.totalCustomers ?? 0;
+  let customerMixEnd = 0;
+  const customerMix = customerMetrics.map((metric: any) => {
+    const start = customerMixEnd;
+    customerMixEnd += Math.max(0, Number(metric.percentage) || 0);
+    return `${metric.color} ${start}% ${customerMixEnd}%`;
+  }).join(', ');
+
+  if (isError) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-3xl border border-red-100 bg-white p-8 text-center">
+        <h1 className="text-xl font-bold text-[#1a1a1a]">Analytics unavailable</h1>
+        <p className="mt-2 text-sm text-[#888]">We couldn&apos;t load analytics from the API. Please try again later.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-20">
@@ -27,14 +42,7 @@ export default function AnalyticsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[#1a1a1a]">Analytics &amp; Performance</h2>
-          <p className="text-[#888] mt-1">Deep insights into your campaigns, rewards, and customer engagement.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select className="bg-white border border-[#eee] rounded-2xl px-4 py-2.5 text-[13px] font-bold text-[#1a1a1a] outline-none shadow-sm">
-            <option>Last 30 Days</option>
-            <option>Last 7 Days</option>
-            <option>Last 24 Hours</option>
-          </select>
+          <p className="text-[#888] mt-1">Lifetime business totals for plays, wins, CTA clicks, and customers.</p>
         </div>
       </div>
 
@@ -77,66 +85,60 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Reward Analytics - Most Popular Rewards */}
+        {/* Reward CTA activity */}
         <div className="lg:col-span-2 bg-white rounded-[40px] border border-[#eee] p-8 shadow-sm">
           <div className="flex items-center justify-between mb-8">
-            <h3 className="text-[17px] font-bold text-[#1a1a1a]">Most Popular Rewards</h3>
-            <span className="text-[11px] font-bold text-[#aaa] uppercase tracking-widest">Wins vs Redemptions</span>
+            <h3 className="text-[17px] font-bold text-[#1a1a1a]">Recent CTA clicks</h3>
+            <span className="text-[11px] font-bold text-[#aaa] uppercase tracking-widest">Reward actions</span>
           </div>
 
           {isLoading ? (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="space-y-2 animate-pulse">
-                  <div className="h-3 w-48 bg-[#f0f0f0] rounded" />
-                  <div className="h-3 w-full bg-[#f0f0f0] rounded-full" />
-                </div>
+                <div key={i} className="h-14 animate-pulse rounded-2xl bg-[#f5f5f3]" />
               ))}
             </div>
-          ) : popularRewards.length > 0 ? (
-            <div className="space-y-8">
-              {popularRewards.map((reward: any, i: any) => (
-                <div key={i} className="space-y-2">
-                  <div className="flex justify-between text-[13px] font-bold">
-                    <span className="text-[#1a1a1a]">{reward.name}</span>
-                    <span className="text-[#888]">{reward.redeemed} / {reward.wins}</span>
+          ) : recentCtaClicks.length > 0 ? (
+            <ul className="divide-y divide-[#eee]">
+              {recentCtaClicks.map((click: any) => (
+                <li key={click.id} className="flex items-center justify-between gap-4 py-4">
+                  <div>
+                    <p className="text-sm font-bold text-[#1a1a1a]">{click.rewardName}</p>
+                    <p className="mt-1 text-xs text-[#888]">CTA: {click.ctaLabel}</p>
                   </div>
-                  <div className="h-3 w-full bg-[#f5f5f3] rounded-full overflow-hidden flex">
-                    <div
-                      className="h-full rounded-full relative"
-                      style={{
-                        width: reward.wins > 0 ? `${(reward.redeemed / reward.wins) * 100}%` : '0%',
-                        backgroundColor: reward.color,
-                      }}
-                    >
-                      <div className="absolute inset-0 bg-white/20 animate-pulse" />
-                    </div>
-                  </div>
-                </div>
+                  <time className="shrink-0 text-xs text-[#aaa]">
+                    {new Date(click.clickedAt).toLocaleString()}
+                  </time>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <div className="flex flex-col items-center justify-center py-16 text-[#888]">
-              <svg className="w-12 h-12 text-[#ddd] mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-              </svg>
-              <p className="text-[13px] font-medium">No reward data yet</p>
-              <p className="text-[11px] mt-1">Redemptions will appear here once customers start winning.</p>
+              <p className="text-[13px] font-medium">No CTA clicks recorded yet</p>
+              <p className="mt-1 text-[11px]">Clicks on reward action links will appear here.</p>
             </div>
           )}
         </div>
 
         {/* Customer Analytics - New vs Returning */}
         <div className="bg-white rounded-[40px] border border-[#eee] p-8 shadow-sm flex flex-col">
-          <h3 className="text-[17px] font-bold text-[#1a1a1a] mb-8">Customer Growth</h3>
+          <h3 className="text-[17px] font-bold text-[#1a1a1a] mb-2">Customer Play Frequency</h3>
+          <p className="text-[11px] text-[#aaa] mb-8">Based on lifetime play sessions; one play is first-time, more than one is repeat.</p>
 
           <div className="flex-1 flex flex-col items-center justify-center relative">
             {/* Donut total */}
-            <div className="w-48 h-48 rounded-full border-[16px] border-[#f5f5f3] relative flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full border-[16px] border-transparent border-t-[#f97316] border-r-[#f97316] rotate-45" />
-              <div className="text-center">
+            <div
+              className="w-48 h-48 rounded-full relative flex items-center justify-center"
+              style={{
+                background: totalCustomers > 0 && customerMix
+                  ? `conic-gradient(${customerMix})`
+                  : '#f5f5f3',
+                padding: '16px',
+              }}
+            >
+              <div className="w-full h-full rounded-full bg-white flex flex-col items-center justify-center text-center">
                 <p className="text-3xl font-black text-[#1a1a1a]">{totalCustomers.toLocaleString()}</p>
-                <p className="text-[10px] font-bold text-[#aaa] uppercase tracking-widest">Total Customers</p>
+                <p className="text-[10px] font-bold text-[#aaa] uppercase tracking-widest">Players</p>
               </div>
             </div>
 
@@ -169,22 +171,6 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Revenue Analytics Placeholder */}
-      <div className="bg-[#1a1a1a] rounded-[40px] p-10 text-white relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="max-w-md">
-            <h3 className="text-2xl font-bold mb-2">Revenue Analytics</h3>
-            <p className="text-white/60 text-[14px]">
-              Connect your POS or payment provider to track direct ROI from your MCOMSpin campaigns.
-            </p>
-          </div>
-          <button className="px-8 py-4 bg-[#f97316] text-white rounded-2xl font-bold hover:bg-[#ea580c] transition-all shadow-xl shadow-[#f97316]/20">
-            Coming Soon: Connect Payments
-          </button>
-        </div>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#f97316]/20 to-transparent rounded-full -mr-20 -mt-20 blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-white/5 to-transparent rounded-full -ml-10 -mb-10 blur-xl" />
-      </div>
     </div>
   );
 }

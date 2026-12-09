@@ -2,63 +2,55 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Zap, Users, Box, Clock, Route, HelpCircle, Trophy, BarChart3, ArrowRight, ShieldCheck, ArrowUpRight, Menu, X, Sparkles, CheckCircle2 } from 'lucide-react';
-import { useAdminPartners } from '@/services/admin';
+import { Zap, Users, Box, Route, HelpCircle, BarChart3, ShieldCheck, Menu, X, Sparkles } from 'lucide-react';
+import { usePublicBusinesses, usePublicCampaigns } from '@/services/public';
 
-/* ─── Types ─── */
-interface PlinkoEvent {
-  id: string;
-  time: string;
-  message: string;
-  bin: string;
-  type: string;
-}
+const LANDING_SLIDES = [
+  'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'https://images.unsplash.com/photo-1556740738-b6a63e27c4df?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+  'https://images.unsplash.com/photo-1441986300917-64674bd600d8?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+];
 
 export default function LandingPage() {
   /* ─── Navigation State ─── */
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const oauthCallbackForwarded = useRef(false);
 
   /* ─── Interactive States ─── */
   const [probValue, setProbValue] = useState(65);
-  const [activePartnerIndex, setActivePartnerIndex] = useState(0);
   /* ─── Slideshow State ─── */
   const [currentSlide, setCurrentSlide] = useState(0);
-  const slides = [
-    "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    "https://images.unsplash.com/photo-1556740738-b6a63e27c4df?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    "https://images.unsplash.com/photo-1441986300917-64674bd600d8?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80"
-  ];
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get('state');
+    const code = params.get('code');
+    const providerError = params.get('error');
+    if (oauthCallbackForwarded.current || !state || (!code && !providerError)) return;
+    oauthCallbackForwarded.current = true;
+
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5005/api/v1')
+      .replace(/\/+$/, '');
+    const callbackUrl = new URL(`${apiUrl}/auth/sso/callback`);
+    callbackUrl.searchParams.set('state', state);
+    if (code) callbackUrl.searchParams.set('code', code);
+    if (providerError) callbackUrl.searchParams.set('error', providerError);
+    window.location.replace(callbackUrl.toString());
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slides.length);
+      setCurrentSlide((prev) => (prev + 1) % LANDING_SLIDES.length);
     }, 4000);
     return () => clearInterval(timer);
   }, []);
 
-  /* ─── Partners Data ─── */
-  const [hasToken, setHasToken] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setHasToken(!!localStorage.getItem('accessToken'));
-    }
-  }, []);
-
-  const { data: partnersData, isLoading: isQueryLoading } = useAdminPartners({
-    enabled: hasToken,
-  });
-
-  const partners: any[] = (hasToken && partnersData ? (partnersData as any[]) : []);
-  const isLoading = hasToken && isQueryLoading;
-
-  useEffect(() => {
-    if (partners.length === 0) return;
-    const timer = setInterval(() => {
-      setActivePartnerIndex((prev) => (prev + 1) % partners.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [partners.length]);
+  const businessesQuery = usePublicBusinesses({ limit: 5 });
+  const campaignsQuery = usePublicCampaigns({ limit: 1 });
+  const businesses = businessesQuery.data?.data ?? [];
+  const listedPromotionCount = businesses.reduce((total, business) => total + business._count.promotions, 0);
+  const activeBusinessCount = businessesQuery.data?.meta.total;
+  const activeCampaignCount = campaignsQuery.data?.meta?.total;
 
   /* ─── Intersection Observer for reveal-on-scroll ─── */
   const [visibleSections, setVisibleSections] = useState<Set<string>>(new Set());
@@ -180,39 +172,47 @@ export default function LandingPage() {
             </a>
           </div>
 
-          {/* Trust stats */}
+          {/* Live public directory counts */}
           <div className="grid grid-cols-3 gap-8 pt-10 border-t border-[#eee] w-full">
             <div>
-              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">100%</p>
-              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Automated<br />Lead Dispatch</p>
+              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">
+                {businessesQuery.isError ? '—' : activeBusinessCount ?? '…'}
+              </p>
+              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Active<br />Businesses</p>
             </div>
             <div>
-              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">Weekly</p>
-              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Spotlight<br />Equity Cycles</p>
+              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">
+                {campaignsQuery.isError ? '—' : activeCampaignCount ?? '…'}
+              </p>
+              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Public<br />Campaigns</p>
             </div>
             <div>
-              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">86.2%</p>
-              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Surplus Asset<br />Liquidated</p>
+              <p className="text-2xl lg:text-3xl font-black font-display text-[#1a1a1a]">
+                {businessesQuery.isError ? '—' : listedPromotionCount}
+              </p>
+              <p className="text-[9px] text-[#999] font-bold mt-1.5 uppercase tracking-[0.12em] leading-normal">Active Offers<br />Across Listed Businesses</p>
             </div>
           </div>
         </div>
 
         {/* Right - Image Slideshow */}
         <div className="flex flex-col items-center justify-center relative w-full h-full min-h-[400px]">
-          {/* Floating cards */}
+          {/* Account and API status */}
           <div className="absolute -top-6 -left-6 z-20 bg-white/90 border border-[#eee] shadow-lg shadow-black/[0.03] px-4 py-3 rounded-xl flex items-center gap-3 pointer-events-none animate-luxury-float">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#f97316]" />
             <div>
-              <span className="text-[8px] font-bold text-[#aaa] uppercase tracking-[0.15em] block">Active Streams</span>
-              <span className="text-[11px] font-black text-[#1a1a1a]">+1,840 conversions</span>
+              <span className="text-[8px] font-bold text-[#aaa] uppercase tracking-[0.15em] block">Sign-in</span>
+              <span className="text-[11px] font-black text-[#1a1a1a]">Central Hub Solution</span>
             </div>
           </div>
 
           <div className="absolute -bottom-6 -right-6 z-20 bg-white/90 border border-[#eee] shadow-lg shadow-black/[0.03] px-4 py-3 rounded-xl flex items-center gap-3 pointer-events-none animate-luxury-float-delayed">
             <Zap className="w-3.5 h-3.5 text-[#f97316]" />
             <div>
-              <span className="text-[8px] font-bold text-[#aaa] uppercase tracking-[0.15em] block">System Capacity</span>
-              <span className="text-[11px] font-black text-[#1a1a1a]">Optimal Allocation</span>
+              <span className="text-[8px] font-bold text-[#aaa] uppercase tracking-[0.15em] block">Public businesses</span>
+              <span className="text-[11px] font-black text-[#1a1a1a]">
+                {businessesQuery.isError ? 'Unavailable' : activeBusinessCount ?? 'Loading'}
+              </span>
             </div>
           </div>
 
@@ -222,7 +222,7 @@ export default function LandingPage() {
             <div className="absolute bottom-0 right-0 w-8 h-8 border-b border-r border-[#f97316]/30 rounded-br-2xl pointer-events-none z-10" />
             
             <div className="w-full h-full relative rounded-xl overflow-hidden bg-stone-100">
-              {slides.map((src, index) => (
+              {LANDING_SLIDES.map((src, index) => (
                 <img
                   key={index}
                   src={src}
@@ -238,7 +238,7 @@ export default function LandingPage() {
               
               {/* Slide Indicators */}
               <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2 z-20">
-                {slides.map((_, index) => (
+                {LANDING_SLIDES.map((_, index) => (
                   <button
                     key={index}
                     onClick={() => setCurrentSlide(index)}
@@ -359,12 +359,12 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
           {/* Left copy */}
           <div className="space-y-6">
-            <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Probability Engine</span>
+            <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Configuration Preview</span>
             <h2 className="text-3xl lg:text-[2.75rem] font-display font-black tracking-[-0.03em] text-[#1a1a1a] leading-tight">
               Complete Sovereignty Over Every Outcome
             </h2>
             <p className="text-[#666] text-sm lg:text-[15px] leading-[1.75]">
-              MComSpin is not random chance. Operators set precise allocation structures to ensure budget safety. Programmatically boost priority weights for spotlight partners, caps daily distributions, and direct conversions to active targets in real-time.
+              Preview how probability values could be presented. This demo is not connected to a saved game or campaign configuration.
             </p>
 
             {/* Slider Widget */}
@@ -395,7 +395,7 @@ export default function LandingPage() {
               <div className="flex items-center justify-between border-b border-[#eee] pb-4">
                 <div>
                   <h3 className="text-xs font-bold font-display text-[#1a1a1a] uppercase tracking-[0.1em]">Allocation Matrix</h3>
-                  <p className="text-[9px] text-[#aaa] mt-0.5">Live outcome allocations across active prize bins</p>
+                  <p className="text-[9px] text-[#aaa] mt-0.5">Illustrative values only; not live prize allocations</p>
                 </div>
                 <span className="w-2 h-2 rounded-full bg-[#f97316] animate-pulse" />
               </div>
@@ -436,85 +436,60 @@ export default function LandingPage() {
         className={`py-28 px-6 lg:px-12 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-16 items-center ${sectionClass('partners')}`}
       >
         <div className="lg:col-span-5 space-y-6">
-          <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Round-Robin Equity</span>
+          <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Public Business Directory</span>
           <h2 className="text-3xl lg:text-[2.75rem] font-display font-black tracking-[-0.03em] text-[#1a1a1a] leading-tight">
-            Every Merchant Shares the Spotlight
+            Businesses with Active Offers
           </h2>
           <p className="text-[#666] text-sm lg:text-[15px] leading-[1.75]">
-            Ecosystem campaigns work best when everyone gains. The automated rotation engine shifts the spotlight target on program cycles, driving targeted peaks of consumer attention, store visits, and email list expansion to each member brand.
+            Explore businesses currently listed in the public directory and the active promotions associated with them.
           </p>
 
           <div className="p-4 bg-[#fafaf9] border-l-2 border-[#f97316] rounded-r-lg">
-            <h4 className="text-[10px] font-extrabold text-[#1a1a1a] uppercase tracking-[0.15em]">Ecosystem Network Effect</h4>
+            <h4 className="text-[10px] font-extrabold text-[#1a1a1a] uppercase tracking-[0.15em]">Directory data</h4>
             <p className="text-[12px] text-[#888] mt-1.5 leading-relaxed">
-              When checkout flows are linked, members gain access to pre-qualified buyers that standard search ads fail to reach efficiently.
+              Listings are loaded from the public businesses API. Lead, conversion, and revenue analytics are not exposed here.
             </p>
           </div>
         </div>
 
-        {/* Live Spotlight Simulation Panel */}
+        {/* API-backed public business listings */}
         <div className="lg:col-span-7 w-full">
           <div className="bg-[#fafaf9] p-6 lg:p-8 border border-[#eee] rounded-xl shadow-sm space-y-5">
             <div className="flex items-center justify-between border-b border-[#eee] pb-4">
-              <span className="text-[9px] font-bold tracking-[0.15em] text-[#888] uppercase">Active Partner Rotation</span>
-              <span className="px-2.5 py-1 rounded-sm bg-orange-100 border border-orange-200 text-[8px] font-black text-[#f97316] tracking-[0.15em] uppercase animate-pulse">Live Simulation</span>
+              <span className="text-[9px] font-bold tracking-[0.15em] text-[#888] uppercase">Public Listings</span>
+              <span className="px-2.5 py-1 rounded-sm bg-green-50 border border-green-200 text-[8px] font-black text-green-700 tracking-[0.15em] uppercase">API data</span>
             </div>
 
             <div className="space-y-3">
-              {isLoading ? (
+              {businessesQuery.isLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="p-4 rounded-xl border border-[#eee] bg-white/40 animate-pulse">
                     <div className="h-4 bg-stone-200 rounded w-1/3 mb-2" />
                     <div className="h-3 bg-stone-100 rounded w-1/4 mb-3" />
-                    <div className="flex gap-6">
-                      <div className="h-3 bg-stone-100 rounded w-12" />
-                      <div className="h-3 bg-stone-100 rounded w-12" />
-                      <div className="h-3 bg-stone-100 rounded w-12" />
-                    </div>
                   </div>
                 ))
-              ) : partners.length === 0 ? (
+              ) : businessesQuery.isError ? (
+                <p className="p-6 text-center text-sm text-red-600">Could not load public businesses.</p>
+              ) : businesses.length === 0 ? (
                 <div className="p-6 rounded-xl border border-[#eee] bg-white/40 text-center">
-                  <p className="text-[11px] text-[#aaa] font-bold">No partners available yet.</p>
-                  <p className="text-[9px] text-[#ccc] mt-1">Partner data will appear once configured.</p>
+                  <p className="text-[11px] text-[#aaa] font-bold">No public businesses are currently listed.</p>
                 </div>
               ) : (
-                partners.map((partner, index) => {
-                  const isActive = index === activePartnerIndex;
-                  return (
+                businesses.map((business) => (
                     <div
-                      key={index}
-                      className={`p-4 rounded-xl border transition-all duration-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                        isActive
-                          ? 'border-[#f97316] bg-white shadow-md'
-                          : 'border-[#eee] bg-white/40 opacity-40'
-                      }`}
+                      key={business.id}
+                      className="p-4 rounded-xl border border-[#eee] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                     >
                       <div>
-                        <div className="flex items-center gap-2">
-                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-[#f97316] animate-ping' : 'bg-[#ccc]'}`} />
-                          <h4 className="font-black font-display text-sm tracking-tight text-[#1a1a1a]">{partner.name}</h4>
-                        </div>
-                        <p className="text-[10px] text-[#aaa] mt-0.5">{partner.category}</p>
+                        <h4 className="font-black font-display text-sm tracking-tight text-[#1a1a1a]">{business.name}</h4>
+                        <p className="text-[10px] text-[#888] mt-0.5">{business.shortDescription || (business.isOpen ? 'Open' : 'Closed')}</p>
                       </div>
-                      
-                      <div className="flex items-center gap-6 text-[11px] font-semibold text-[#1a1a1a]">
-                        <div>
-                          <span className="text-[8px] text-[#aaa] font-bold uppercase tracking-[0.1em] block">Leads</span>
-                          <span className={isActive ? 'text-[#f97316] font-black' : ''}>{partner.leads}</span>
-                        </div>
-                        <div>
-                          <span className="text-[8px] text-[#aaa] font-bold uppercase tracking-[0.1em] block">Conversion</span>
-                          <span>{partner.conversion}</span>
-                        </div>
-                        <div>
-                          <span className="text-[8px] text-[#aaa] font-bold uppercase tracking-[0.1em] block">Revenue</span>
-                          <span className="font-extrabold">{partner.revenue}</span>
-                        </div>
+                      <div className="flex items-center gap-4 text-[10px] font-semibold text-[#555]">
+                        <span>{business.isOpen ? 'Open' : 'Closed'}</span>
+                        <span>{business._count.promotions} active promotions</span>
                       </div>
                     </div>
-                  );
-                })
+                  ))
               )}
             </div>
           </div>
@@ -530,7 +505,7 @@ export default function LandingPage() {
         className={`py-28 px-6 lg:px-12 bg-[#fafaf9] border-y border-[#eee]/60 ${sectionClass('embed')}`}
       >
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-16 items-center">
-          {/* Mockup */}
+          {/* Illustrative storefront preview */}
           <div className="lg:col-span-7 w-full order-2 lg:order-1">
             <div className="bg-white rounded-xl border border-[#eee] shadow-xl overflow-hidden relative">
               {/* Browser navigation bar */}
@@ -540,49 +515,37 @@ export default function LandingPage() {
                   <span className="w-2.5 h-2.5 rounded-full bg-[#eee]" />
                   <span className="w-2.5 h-2.5 rounded-full bg-[#eee]" />
                 </div>
-                <span className="text-[9px] text-[#aaa] font-mono tracking-wide">https://boutique.meridian.com/checkout</span>
+                <span className="text-[9px] text-[#aaa] font-mono tracking-wide">Storefront checkout preview</span>
                 <div className="w-4" />
               </div>
 
-              {/* Checkout mockup */}
+              {/* This visual is illustrative and does not process orders. */}
               <div className="p-8 space-y-6 relative min-h-[350px] bg-white flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="flex justify-between items-center border-b border-[#eee] pb-4">
-                    <span className="font-display font-black text-sm uppercase tracking-[0.1em] text-[#1a1a1a]">Checkout Details</span>
-                    <span className="text-[10px] text-[#aaa] font-bold">2 items in cart</span>
+                    <span className="font-display font-black text-sm uppercase tracking-[0.1em] text-[#1a1a1a]">Example Integration</span>
+                    <span className="text-[10px] text-[#aaa] font-bold">Preview only</span>
                   </div>
 
-                  <div className="space-y-2.5">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-[#666]">Premium Wool Coat</span>
-                      <span className="font-extrabold text-[#1a1a1a]">£290.00</span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-[#666]">Silk Necktie</span>
-                      <span className="font-extrabold text-[#1a1a1a]">£60.00</span>
-                    </div>
-                    <div className="border-t border-[#eee] pt-3 flex justify-between items-center text-sm">
-                      <span className="font-bold text-[#1a1a1a]">Order Total</span>
-                      <span className="font-black text-[#1a1a1a]">£350.00</span>
-                    </div>
+                  <div className="rounded-xl border border-dashed border-[#ddd] bg-[#fafaf9] p-6 text-center">
+                    <p className="text-sm font-bold text-[#1a1a1a]">No storefront is connected</p>
+                    <p className="mt-2 text-xs text-[#888]">MComSpin does not currently process checkout or order data.</p>
                   </div>
                 </div>
 
-                {/* Embedded Widget */}
-                <div className="w-full flex items-center justify-between p-4 rounded-xl border border-orange-200 bg-[#f97316]/[0.03] mt-4 shadow-sm select-none">
+                <div className="w-full flex items-center justify-between p-4 rounded-xl border border-[#eee] bg-[#fafaf9] mt-4 select-none">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#f97316]" />
-                      <h5 className="text-[10px] font-black text-[#1a1a1a] uppercase tracking-[0.08em]">MComSpin Partner Bonus Active</h5>
+                      <HelpCircle className="w-3.5 h-3.5 text-[#888]" />
+                      <h5 className="text-[10px] font-black text-[#1a1a1a] uppercase tracking-[0.08em]">Widget integration unavailable</h5>
                     </div>
-                    <p className="text-[9px] text-[#888] pl-5">Complete purchase to drop ball and claim a free partner gift</p>
+                    <p className="text-[9px] text-[#888] pl-5">No live checkout widget is connected.</p>
                   </div>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 </div>
 
-                <button className="w-full bg-[#1a1a1a] text-white py-3.5 rounded-lg text-xs font-bold uppercase tracking-[0.15em] mt-2 shadow-md hover:bg-[#f97316] transition-colors">
-                  Complete Payment
-                </button>
+                <p className="w-full rounded-lg border border-[#eee] py-3.5 text-center text-xs font-bold uppercase tracking-[0.15em] text-[#888]">
+                  Payment processing unavailable
+                </p>
               </div>
 
               {/* Float badge */}
@@ -631,21 +594,32 @@ export default function LandingPage() {
         className={`py-28 px-6 lg:px-12 max-w-7xl mx-auto space-y-16 ${sectionClass('analytics')}`}
       >
         <div className="max-w-2xl mx-auto text-center space-y-4">
-          <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Network Metrics</span>
+          <span className="text-[10px] font-bold tracking-[0.2em] text-[#f97316] uppercase">Public Directory Data</span>
           <h2 className="text-3xl lg:text-[2.75rem] font-display font-black tracking-[-0.03em] text-[#1a1a1a] leading-tight">
-            Ecosystem Analytics at a Glance
+            Current Listings at a Glance
           </h2>
           <p className="text-[#777] text-sm lg:text-[15px] leading-[1.75]">
-            Track lead velocity metrics, partner conversions, asset utilization indices, and ecosystem net revenue pools using a clean, modern interface.
+            Counts below come from the public business and campaign APIs. Revenue and performance analytics are not available here.
           </p>
         </div>
 
-        {/* Analytics Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[
-            { label: 'Ecosystem Net Revenue', value: '£162,490', change: '+24.1% velocity growth', positive: true },
-            { label: 'Routed Consumer Profiles', value: '12,480', change: '94.8% routing accuracy', positive: true },
-            { label: 'Inventory Clearance Rate', value: '86.2%', change: '4,920 assets liquidated', positive: true },
+            {
+              label: 'Active Businesses',
+              value: businessesQuery.isError ? '—' : activeBusinessCount ?? '…',
+              detail: businessesQuery.isError ? 'Could not load business data' : 'Public directory total',
+            },
+            {
+              label: 'Public Campaigns',
+              value: campaignsQuery.isError ? '—' : activeCampaignCount ?? '…',
+              detail: campaignsQuery.isError ? 'Could not load campaign data' : 'Active and public',
+            },
+            {
+              label: 'Active Promotions',
+              value: businessesQuery.isError ? '—' : listedPromotionCount,
+              detail: 'Across the first five listed businesses',
+            },
           ].map((kpi, idx) => (
             <div key={idx} className="bg-white p-6 rounded-xl border border-[#eee] shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between min-h-[145px]">
               <div className="flex items-center justify-between text-[#aaa]">
@@ -654,40 +628,19 @@ export default function LandingPage() {
               </div>
               <div className="mt-4">
                 <p className="text-3xl font-black font-display text-[#1a1a1a]">{kpi.value}</p>
-                <p className="text-[9px] font-bold mt-1 text-emerald-500 uppercase tracking-[0.1em]">
-                  {kpi.change}
+                <p className="text-[9px] font-bold mt-1 text-[#888] uppercase tracking-[0.1em]">
+                  {kpi.detail}
                 </p>
               </div>
             </div>
           ))}
         </div>
 
-        {/* Custom Rendered SVG Chart */}
-        <div className="p-6 lg:p-8 border border-[#eee] rounded-xl bg-white shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-[#f0f0f0] pb-4">
-            <span className="text-[10px] font-bold tracking-[0.15em] text-[#1a1a1a] uppercase">Weekly Lead Velocity Index</span>
-            <span className="text-[9px] text-[#aaa] uppercase font-bold tracking-[0.1em]">Week 1 - Week 8</span>
-          </div>
-
-          <div className="h-[200px] w-full relative">
-            <svg viewBox="0 0 800 200" className="w-full h-full" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="chartGlow" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f97316" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <line x1="0" y1="50" x2="800" y2="50" stroke="#f6f6f3" strokeWidth="1" />
-              <line x1="0" y1="100" x2="800" y2="100" stroke="#f6f6f3" strokeWidth="1" />
-              <line x1="0" y1="150" x2="800" y2="150" stroke="#f6f6f3" strokeWidth="1" />
-              <path d="M 0 160 Q 120 140 240 100 T 480 80 T 700 35 L 800 20 L 800 200 L 0 200 Z" fill="url(#chartGlow)" />
-              <path d="M 0 160 Q 120 140 240 100 T 480 80 T 700 35 L 800 20" fill="none" stroke="#f97316" strokeWidth="2.5" />
-              <circle cx="240" cy="100" r="4" fill="#f97316" stroke="white" strokeWidth="1.5" />
-              <circle cx="480" cy="80" r="4" fill="#f97316" stroke="white" strokeWidth="1.5" />
-              <circle cx="700" cy="35" r="4" fill="#f97316" stroke="white" strokeWidth="1.5" />
-              <circle cx="800" cy="20" r="4" fill="#f97316" stroke="white" strokeWidth="1.5" />
-            </svg>
-          </div>
+        <div className="rounded-xl border border-[#eee] bg-white p-6 text-center shadow-sm">
+          <p className="text-sm font-bold text-[#1a1a1a]">Performance analytics unavailable</p>
+          <p className="mt-2 text-xs text-[#888]">
+            The current public API does not expose revenue, lead velocity, or time-series metrics.
+          </p>
         </div>
       </section>
 

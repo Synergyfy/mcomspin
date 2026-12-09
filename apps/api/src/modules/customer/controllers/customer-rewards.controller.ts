@@ -14,7 +14,7 @@ export class CustomerRewardsController {
   constructor(private readonly customerRewardsService: CustomerRewardsService) {}
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get reward detail with QR/voucher' })
+  @ApiOperation({ summary: 'Get reward detail and configured CTA' })
   findOne(@CurrentUser('id') customerId: string, @Param('id') id: string) {
     return this.customerRewardsService.findOne(customerId, id);
   }
@@ -26,7 +26,7 @@ export class CustomerRewardsController {
   }
 
   @Post('redeem')
-  @ApiOperation({ summary: 'Redeem a reward' })
+  @ApiOperation({ summary: 'Redeem a reward through its configured CTA' })
   redeem(@CurrentUser('id') customerId: string, @Body() dto: CustomerRedeemDto) {
     return this.customerRewardsService.redeem(customerId, dto);
   }
