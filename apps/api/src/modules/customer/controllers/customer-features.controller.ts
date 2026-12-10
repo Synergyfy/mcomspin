@@ -50,6 +50,20 @@ export class CustomerFeaturesController {
     await this.prisma.customerActivityLog.create({
       data: { customerId: req.user.id, activityType: 'Click', metadata: { businessId: dto.businessId, type: dto.type || 'storefront', ...dto.metadata } },
     });
+    const existing = await this.prisma.interestSignal.findFirst({
+      where: { customerId: req.user.id, businessId: dto.businessId, signalType: 'link' },
+      select: { id: true },
+    });
+    if (!existing) {
+      await this.prisma.interestSignal.create({
+        data: {
+          customerId: req.user.id,
+          businessId: dto.businessId,
+          signalType: 'link',
+          metadata: { source: 'qr_scan', type: dto.type || 'storefront', ...(dto.metadata || {}) },
+        },
+      });
+    }
     return { message: 'Scan recorded', businessId: dto.businessId };
   }
 

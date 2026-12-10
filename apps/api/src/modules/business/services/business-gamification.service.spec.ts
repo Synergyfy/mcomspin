@@ -1,6 +1,34 @@
 import { BusinessGamificationService } from './business-gamification.service';
 
 describe('BusinessGamificationService', () => {
+  it('only lists a specific-business game for its targeted business', async () => {
+    const prisma = {
+      businessLocation: { findMany: jest.fn().mockResolvedValue([]) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
+      game: { findMany: jest.fn().mockResolvedValue([]) },
+      businessGameParticipation: { upsert: jest.fn() },
+    } as any;
+    const service = new BusinessGamificationService(prisma);
+
+    await service.getGames('business-2');
+
+    expect(prisma.game.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: [
+                { businessTargetScope: 'All' },
+                { businessTargetScope: 'Specific', targetBusinessId: 'business-2' },
+              ],
+            }),
+          ]),
+        }),
+      }),
+    );
+    expect(prisma.businessGameParticipation.upsert).not.toHaveBeenCalled();
+  });
+
   const createActivationService = (rewards: any[]) => {
     const participation = { id: 'participation-1', status: 'Pending', rewards };
     const prisma = {

@@ -31,7 +31,15 @@ export class BusinessGamificationService {
           isActive: true,
           deletedAt: null,
           OR: [{ startAt: null }, { startAt: { lte: new Date() } }],
-          AND: [{ OR: [{ endAt: null }, { endAt: { gte: new Date() } }] }],
+          AND: [
+            { OR: [{ endAt: null }, { endAt: { gte: new Date() } }] },
+            {
+              OR: [
+                { businessTargetScope: 'All' },
+                { businessTargetScope: 'Specific', targetBusinessId: businessId },
+              ],
+            },
+          ],
         },
         include: {
           locationRule: true,

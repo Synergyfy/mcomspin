@@ -47,6 +47,7 @@ describe('CustomerGameService', () => {
         type: 'BallDrop',
         ledBy: 'Business',
       });
+      mockPrisma.interestSignal.findFirst.mockResolvedValue({ id: 'link-1' });
       mockPrisma.game.findUnique.mockResolvedValue({
         id: 'game-1',
         locationRule: { scope: 'Cities', cities: ['London'] },
@@ -87,6 +88,7 @@ describe('CustomerGameService', () => {
         type: 'BallDrop',
         ledBy: 'Business',
       });
+      mockPrisma.interestSignal.findFirst.mockResolvedValue({ id: 'link-1' });
       mockPrisma.game.findUnique.mockResolvedValue({
         id: 'game-1',
         locationRule: { scope: 'All', cities: [] },
@@ -108,6 +110,35 @@ describe('CustomerGameService', () => {
       expect(result.eligible).toBe(true);
     });
 
+    it('blocks a business that is not the selected target of a specific-business game', async () => {
+      mockPrisma.game.findFirst.mockResolvedValue({
+        id: 'game-1',
+        name: 'Ball Drop',
+        type: 'BallDrop',
+        ledBy: 'Business',
+      });
+      mockPrisma.interestSignal.findFirst.mockResolvedValue({ id: 'link-1' });
+      mockPrisma.game.findUnique.mockResolvedValue({
+        id: 'game-1',
+        businessTargetScope: 'Specific',
+        targetBusinessId: 'target-business',
+        locationRule: { scope: 'All', cities: [] },
+        boxes: [{ id: 'box-1' }],
+      });
+      mockPrisma.businessLocation.findMany.mockResolvedValue([]);
+      mockPrisma.location.findMany.mockResolvedValue([]);
+      mockPrisma.businessGameParticipation.findUnique.mockResolvedValue({
+        status: 'Active',
+        rewards: [{
+          gameBoxId: 'box-1',
+          reward: { isActive: true, deletedAt: null },
+        }],
+      });
+
+      await expect(service.checkEligibility('cust-1', 'game-1', 'other-business'))
+        .rejects.toThrow('This game is not available to this business');
+    });
+
     it('requires at least one active business reward to play', async () => {
       mockPrisma.game.findFirst.mockResolvedValue({
         id: 'game-1',
@@ -115,6 +146,7 @@ describe('CustomerGameService', () => {
         type: 'BallDrop',
         ledBy: 'Business',
       });
+      mockPrisma.interestSignal.findFirst.mockResolvedValue({ id: 'link-1' });
       mockPrisma.game.findUnique.mockResolvedValue({
         id: 'game-1',
         locationRule: { scope: 'All', cities: [] },
@@ -129,6 +161,19 @@ describe('CustomerGameService', () => {
 
       await expect(service.checkEligibility('cust-1', 'game-1', 'biz-1'))
         .rejects.toThrow('This business has not assigned an active game reward');
+    });
+
+    it('requires a business link before playing a business game', async () => {
+      mockPrisma.game.findFirst.mockResolvedValue({
+        id: 'game-1',
+        name: 'Ball Drop',
+        type: 'BallDrop',
+        ledBy: 'Business',
+      });
+      mockPrisma.interestSignal.findFirst.mockResolvedValue(null);
+
+      await expect(service.checkEligibility('cust-1', 'game-1', 'biz-1'))
+        .rejects.toThrow('Interact with this business link before playing its games');
     });
 
     it('does not enforce a daily limit when the weekly allowance remains', async () => {

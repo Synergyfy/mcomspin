@@ -67,6 +67,36 @@ describe('AdminGamesService', () => {
     })).rejects.toThrow(BadRequestException);
   });
 
+  it('persists a specific business target for a business-led game', async () => {
+    mockPrisma.business.findFirst.mockResolvedValue({ id: 'business-1' });
+    mockPrisma.game.findUnique.mockResolvedValue(null);
+    mockPrisma.game.create.mockResolvedValue({
+      id: 'game-1',
+      slug: 'business-game',
+      boxes: [{ order: 0, weight: 1, rewardSource: 'Business', rewardId: null }],
+    });
+
+    await service.create({
+      name: 'Business Game',
+      type: GameType.BallDrop,
+      ledBy: 'Business',
+      businessTargetScope: 'Specific',
+      targetBusinessId: 'business-1',
+      fallMode: 'random',
+      status: GameStatus.Draft,
+      boxes: [{ order: 0, weight: 1, rewardSource: 'Business' }],
+    });
+
+    expect(mockPrisma.game.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          businessTargetScope: 'Specific',
+          targetBusinessId: 'business-1',
+        }),
+      }),
+    );
+  });
+
   it('keeps the active flag in sync when publishing an edited game', async () => {
     mockPrisma.game.findFirst.mockResolvedValue({
       id: 'game-1',

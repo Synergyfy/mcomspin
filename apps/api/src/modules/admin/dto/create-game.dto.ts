@@ -87,6 +87,16 @@ export class CreateGameDto {
   @IsIn(['Platform', 'Business'])
   ledBy: 'Platform' | 'Business';
 
+  @ApiPropertyOptional({ enum: ['All', 'Specific'], default: 'All' })
+  @IsOptional()
+  @IsIn(['All', 'Specific'])
+  businessTargetScope?: 'All' | 'Specific';
+
+  @ApiPropertyOptional({ description: 'Required when businessTargetScope is Specific.' })
+  @IsOptional()
+  @IsUUID()
+  targetBusinessId?: string;
+
   @ApiProperty({ enum: ['sequential', 'random'] })
   @IsIn(['sequential', 'random'])
   fallMode: 'sequential' | 'random';

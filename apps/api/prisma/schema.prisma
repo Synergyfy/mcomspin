@@ -510,6 +510,7 @@ model Business {
   gameSessions       GameSession[] @relation("BusinessGameSessions")
   gameBoxes          GameBox[]
   gameParticipations BusinessGameParticipation[]
+  targetedGames      Game[]                @relation("TargetedBusinessGames")
   deletedAt          DateTime?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
@@ -928,6 +929,9 @@ model Game {
   isActive        Boolean      @default(true)
   status          GameStatus   @default(Draft)
   ledBy           String       @default("Platform") // Platform | Business
+  businessTargetScope String  @default("All") // All | Specific
+  targetBusinessId String?    @db.Uuid
+  targetBusiness  Business?   @relation("TargetedBusinessGames", fields: [targetBusinessId], references: [id], onDelete: SetNull)
   fallMode        String       @default("random")   // sequential | random
   startAt         DateTime?
   endAt           DateTime?
