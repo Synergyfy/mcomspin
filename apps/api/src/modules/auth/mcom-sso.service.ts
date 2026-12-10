@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface McomIdentity {
@@ -47,12 +47,15 @@ interface McomAuthResponse {
     access?: {
       hasAccess?: boolean;
       reason?: string;
+      accessType?: string;
     };
   };
 }
 
 @Injectable()
 export class McomSsoService {
+  private readonly logger = new Logger(McomSsoService.name);
+
   constructor(private readonly config: ConfigService) {}
 
   get frontendUrl(): string {
@@ -99,14 +102,23 @@ export class McomSsoService {
         ? tokenResponse.user
         : await this.get<McomIdentity>('/api/v1/auth/sso/userinfo', accessToken);
 
-    const entitlement =
-      tokenResponse.entitlement ??
-      (await this.get<McomAuthResponse['entitlement']>(
-        '/api/v1/auth/sso/entitlement',
-        accessToken,
-      ));
-
-    if (entitlement?.access?.hasAccess !== true) throw new Error('access_denied');
+    const isBusiness = [identity.role, identity.profileType].some(
+      (value) => typeof value === 'string' && value.trim().toUpperCase() === 'BUSINESS',
+    );
+    if (isBusiness) {
+      const entitlement =
+        tokenResponse.entitlement ??
+        (await this.get<McomAuthResponse['entitlement']>(
+          '/api/v1/auth/sso/entitlement',
+          accessToken,
+        ));
+      if (entitlement?.access?.hasAccess !== true) {
+        this.logger.warn(
+          `Business denied: reason=${entitlement?.access?.reason ?? 'unknown'} accessType=${entitlement?.access?.accessType ?? 'unknown'}`,
+        );
+        throw new Error('access_denied');
+      }
+    }
 
     if (!identity.email) throw new Error('identity_email_required');
     return identity;

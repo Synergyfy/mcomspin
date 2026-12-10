@@ -83,7 +83,7 @@ export class AuthController {
       );
     } catch (error) {
       this.logger.warn(
-        `CHS sign-in failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        `CHS sign-in failed: stage=${failureStage} ${error instanceof Error ? error.message : 'unknown error'}`,
       );
       const errorMessage = error instanceof Error ? error.message : '';
       const knownErrorCodes = [

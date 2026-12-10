@@ -32,14 +32,14 @@ describe('McomSsoService', () => {
     expect(url.searchParams.get('response_type')).toBe('code');
   });
 
-  it('exchanges the code and requires a CHS access entitlement', async () => {
+  it('exchanges the code for a customer and skips entitlement check', async () => {
     const fetchMock = jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           access_token: 'central-access-token',
           user: { id: 'chs-user', email: 'user@example.com', profileType: 'CUSTOMER' },
-          entitlement: { access: { hasAccess: true } },
+          entitlement: { access: { hasAccess: false, reason: 'PLATFORM_NOT_IN_MEMBERSHIP' } },
         }),
       } as Response);
 
@@ -58,23 +58,42 @@ describe('McomSsoService', () => {
     );
   });
 
-  it('rejects identities without an MCOMSpin entitlement', async () => {
-    jest.spyOn(global, 'fetch')
+  it('allows a business when CHS grants access', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           access_token: 'central-access-token',
-          user: { id: 'chs-user', email: 'user@example.com' },
+          user: { id: 'biz-user', email: 'biz@example.com', role: 'BUSINESS', profileType: 'BUSINESS' },
+          entitlement: { access: { hasAccess: true, accessType: 'WHITELABEL' } },
+        }),
+      } as Response);
+
+    await expect(service.authenticate('auth-code')).resolves.toMatchObject({
+      id: 'biz-user',
+      email: 'biz@example.com',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a business without an MCOMSpin entitlement', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'central-access-token',
+          user: { id: 'biz-user', email: 'biz@example.com', role: 'BUSINESS', profileType: 'BUSINESS' },
         }),
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ access: { hasAccess: false, reason: 'PLAN_REQUIRED' } }),
+        json: async () => ({ access: { hasAccess: false, reason: 'WHITELABEL_ACCESS_DENIED', accessType: 'NONE' } }),
       } as Response);
 
     await expect(service.authenticate('auth-code')).rejects.toMatchObject({
       message: 'access_denied',
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('identifies token exchange failures without exposing the upstream response', async () => {
@@ -106,13 +125,13 @@ describe('McomSsoService', () => {
     });
   });
 
-  it('identifies entitlement request failures', async () => {
+  it('identifies entitlement request failures for business users', async () => {
     jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           access_token: 'central-access-token',
-          user: { id: 'chs-user', email: 'user@example.com' },
+          user: { id: 'biz-user', email: 'biz@example.com', role: 'BUSINESS', profileType: 'BUSINESS' },
         }),
       } as Response)
       .mockResolvedValueOnce({
