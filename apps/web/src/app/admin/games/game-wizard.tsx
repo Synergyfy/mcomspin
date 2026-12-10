@@ -10,7 +10,7 @@ import { useAdminBusinessDirectory, useCreateAdminReward } from '@/services/admi
 
 const GAME_TYPES = ['BallDrop', 'SpinWheel', 'ScratchCard', 'MatchGame', 'LuckyDraw'];
 const BOX_PRESETS = [2, 4, 6, 8];
-const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Visuals', 'Review'];
+const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Review'];
 
 export type BoxForm = { order: number; label: string; weight: number; rewardSource: 'Admin' | 'Business'; rewardId: string; businessId: string; };
 export type FormState = { name: string; type: string; description: string; ledBy: 'Platform' | 'Business'; businessTargetScope: 'All' | 'Specific'; targetBusinessId: string; targetBusinessName: string; fallMode: 'sequential' | 'random'; startAt: string; endAt: string; imageUrl: string; locationScope: 'All' | 'Cities'; cities: string[]; boxes: BoxForm[]; visualConfig: { backgroundColor: string; primaryColor: string; backgroundImage: string }; };
@@ -44,6 +44,7 @@ export function GameWizard({
 }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
+  const [visualSettingsOpen, setVisualSettingsOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => {
     if (!editingGame) return emptyForm();
     const editingBoxes = editingGame.boxes ?? [];
@@ -140,8 +141,8 @@ export function GameWizard({
 
   const totalWeight = form.boxes.reduce((sum, box) => sum + (Number(box.weight) || 0), 0);
   const visibleStepIndices = form.ledBy === 'Business'
-    ? [0, 1, 2, 4, 5]
-    : [0, 3, 1, 2, 4, 5];
+    ? [0, 1, 2, 4]
+    : [0, 3, 1, 2, 4];
   const stepPosition = visibleStepIndices.indexOf(step);
   const createAdminReward = useCreateAdminReward();
   const [rewardModalBox, setRewardModalBox] = useState<number | null>(null);
@@ -283,14 +284,23 @@ export function GameWizard({
               Step {stepPosition + 1} of {visibleStepIndices.length} · {WIZARD_STEPS[step]}
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className={variant === 'page'
-              ? 'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 hover:text-stone-900'
-              : 'rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700'}
-          >
-            {variant === 'page' ? <><ArrowLeft size={16} /> Back to games</> : <X size={20} />}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisualSettingsOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-orange-300 hover:text-orange-700"
+            >
+              <Sparkles size={14} /> Visual settings
+            </button>
+            <button
+              onClick={onClose}
+              className={variant === 'page'
+                ? 'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-stone-500 hover:bg-stone-100 hover:text-stone-900'
+                : 'rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700'}
+            >
+              {variant === 'page' ? <><ArrowLeft size={16} /> Back to games</> : <X size={20} />}
+            </button>
+          </div>
         </div>
 
         {/* Steps indicator */}
@@ -665,76 +675,6 @@ export function GameWizard({
           )}
 
           {step === 4 && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Background colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-                <Field label="Accent colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-              </div>
-              <Field label="Background image URL (optional)">
-                <input
-                  value={form.visualConfig.backgroundImage}
-                  onChange={(event) =>
-                    update({ visualConfig: { ...form.visualConfig, backgroundImage: event.target.value } })
-                  }
-                  placeholder="https://…"
-                  className={inputClass}
-                />
-              </Field>
-              <div
-                className="flex h-40 items-center justify-center rounded-2xl border border-stone-200 text-white"
-                style={{
-                  backgroundColor: form.visualConfig.backgroundColor,
-                  backgroundImage: form.visualConfig.backgroundImage
-                    ? `url(${form.visualConfig.backgroundImage})`
-                    : undefined,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                }}
-              >
-                <div className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-black uppercase tracking-widest" style={{ backgroundColor: form.visualConfig.primaryColor }}>
-                  <Sparkles size={14} /> Game preview
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 5 && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-stone-100 bg-stone-50 p-5">
                 <h4 className="text-sm font-black text-stone-900">{form.name || 'Untitled game'}</h4>
@@ -879,7 +819,18 @@ export function GameWizard({
   );
 
   if (variant === 'page') {
-    return <div className="mx-auto w-full max-w-3xl">{content}</div>;
+    return (
+      <div className="mx-auto w-full max-w-3xl">
+        {content}
+        {visualSettingsOpen && (
+          <GameVisualSettings
+            visualConfig={form.visualConfig}
+            onChange={(visualConfig) => update({ visualConfig })}
+            onClose={() => setVisualSettingsOpen(false)}
+          />
+        )}
+      </div>
+    );
   }
 
   return (
@@ -887,7 +838,122 @@ export function GameWizard({
       <motion.div initial={{ scale: 0.96, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 20 }} onClick={(event) => event.stopPropagation()} className="w-full max-w-3xl">
         {content}
       </motion.div>
+      {visualSettingsOpen && (
+        <GameVisualSettings
+          visualConfig={form.visualConfig}
+          onChange={(visualConfig) => update({ visualConfig })}
+          onClose={() => setVisualSettingsOpen(false)}
+        />
+      )}
     </motion.div>
+  );
+}
+
+export function GameVisualSettings({
+  visualConfig,
+  onChange,
+  onClose,
+}: {
+  visualConfig: FormState['visualConfig'];
+  onChange: (visualConfig: FormState['visualConfig']) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[240] flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="game-visual-settings-title"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-2xl space-y-5 rounded-3xl bg-white p-6 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="game-visual-settings-title" className="text-lg font-black text-stone-900">Visual settings</h2>
+            <p className="mt-1 text-xs text-stone-500">Adjust the game appearance whenever you need to.</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close visual settings"
+            className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Background colour">
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
+                value={visualConfig.backgroundColor}
+                onChange={(event) => onChange({ ...visualConfig, backgroundColor: event.target.value })}
+                className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
+              />
+              <input
+                value={visualConfig.backgroundColor}
+                onChange={(event) => onChange({ ...visualConfig, backgroundColor: event.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </Field>
+          <Field label="Accent colour">
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
+                value={visualConfig.primaryColor}
+                onChange={(event) => onChange({ ...visualConfig, primaryColor: event.target.value })}
+                className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
+              />
+              <input
+                value={visualConfig.primaryColor}
+                onChange={(event) => onChange({ ...visualConfig, primaryColor: event.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </Field>
+        </div>
+        <Field label="Background image URL (optional)">
+          <input
+            value={visualConfig.backgroundImage}
+            onChange={(event) => onChange({ ...visualConfig, backgroundImage: event.target.value })}
+            placeholder="https://…"
+            className={inputClass}
+          />
+        </Field>
+        <div
+          className="flex h-40 items-center justify-center rounded-2xl border border-stone-200 text-white"
+          style={{
+            backgroundColor: visualConfig.backgroundColor,
+            backgroundImage: visualConfig.backgroundImage ? `url(${visualConfig.backgroundImage})` : undefined,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          }}
+        >
+          <div
+            className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-black uppercase tracking-widest"
+            style={{ backgroundColor: visualConfig.primaryColor }}
+          >
+            <Sparkles size={14} /> Game preview
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-black text-white hover:bg-stone-800"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

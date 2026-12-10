@@ -40,6 +40,7 @@ import {
 import {
   BusinessTargetPicker,
   GameScheduleFields,
+  GameVisualSettings,
   GameWizard as GameWizardPage,
 } from './games/game-wizard';
 
@@ -121,7 +122,7 @@ const emptyForm = (): FormState => ({
 const normalizeList = (value: any): any[] =>
   Array.isArray(value) ? value : value?.data ?? value?.items ?? [];
 
-const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Visuals', 'Review'];
+const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Review'];
 
 /* ─── Main component ─── */
 
@@ -639,6 +640,7 @@ function GameWizard({
 }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
+  const [visualSettingsOpen, setVisualSettingsOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => {
     if (!editingGame) return emptyForm();
     const editingBoxes = editingGame.boxes ?? [];
@@ -735,8 +737,8 @@ function GameWizard({
 
   const totalWeight = form.boxes.reduce((sum, box) => sum + (Number(box.weight) || 0), 0);
   const visibleStepIndices = form.ledBy === 'Business'
-    ? [0, 1, 2, 4, 5]
-    : [0, 3, 1, 2, 4, 5];
+    ? [0, 1, 2, 4]
+    : [0, 3, 1, 2, 4];
   const stepPosition = visibleStepIndices.indexOf(step);
   const createAdminReward = useCreateAdminReward();
   const [rewardModalBox, setRewardModalBox] = useState<number | null>(null);
@@ -891,9 +893,18 @@ function GameWizard({
               Step {stepPosition + 1} of {visibleStepIndices.length} · {WIZARD_STEPS[step]}
             </p>
           </div>
-          <button onClick={onClose} className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisualSettingsOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-orange-300 hover:text-orange-700"
+            >
+              <Sparkles size={14} /> Visual settings
+            </button>
+            <button onClick={onClose} className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Steps indicator */}
@@ -1268,76 +1279,6 @@ function GameWizard({
           )}
 
           {step === 4 && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Background colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-                <Field label="Accent colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-              </div>
-              <Field label="Background image URL (optional)">
-                <input
-                  value={form.visualConfig.backgroundImage}
-                  onChange={(event) =>
-                    update({ visualConfig: { ...form.visualConfig, backgroundImage: event.target.value } })
-                  }
-                  placeholder="https://…"
-                  className={inputClass}
-                />
-              </Field>
-              <div
-                className="flex h-40 items-center justify-center rounded-2xl border border-stone-200 text-white"
-                style={{
-                  backgroundColor: form.visualConfig.backgroundColor,
-                  backgroundImage: form.visualConfig.backgroundImage
-                    ? `url(${form.visualConfig.backgroundImage})`
-                    : undefined,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                }}
-              >
-                <div className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-black uppercase tracking-widest" style={{ backgroundColor: form.visualConfig.primaryColor }}>
-                  <Sparkles size={14} /> Game preview
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 5 && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-stone-100 bg-stone-50 p-5">
                 <h4 className="text-sm font-black text-stone-900">{form.name || 'Untitled game'}</h4>
@@ -1479,6 +1420,13 @@ function GameWizard({
           </div>
         </div>
       </motion.div>
+      {visualSettingsOpen && (
+        <GameVisualSettings
+          visualConfig={form.visualConfig}
+          onChange={(visualConfig) => update({ visualConfig })}
+          onClose={() => setVisualSettingsOpen(false)}
+        />
+      )}
     </motion.div>
   );
 }
