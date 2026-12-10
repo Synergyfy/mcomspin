@@ -211,12 +211,15 @@ export function stepPlinkoPhysics(
 
     const alignmentTolerance = Math.max(ball.radius * 1.2, Math.min(targetBin.width * 0.26, 22));
     if (
-      (
-        ball.elapsed >= ball.guideAfter + 1.2
-        && Math.abs(errorX) <= alignmentTolerance
-        && Math.abs(ball.vx) < 320
+      ball.pegHits > 0
+      && (
+        (
+          ball.elapsed >= ball.guideAfter + 1.2
+          && Math.abs(errorX) <= alignmentTolerance
+          && Math.abs(ball.vx) < 320
+        )
+        || ball.elapsed >= ball.guideAfter + 3.2
       )
-      || ball.elapsed >= ball.guideAfter + 3.2
     ) {
       ball.phase = 'falling';
     }
@@ -243,7 +246,7 @@ export function stepPlinkoPhysics(
   for (let index = 0; index < state.pegs.length; index++) {
     const peg = state.pegs[index];
     peg.flash = Math.max(0, peg.flash - dt * 5);
-    if (ball.phase === 'falling') continue;
+    if (ball.phase === 'falling' && ball.pegHits > 0) continue;
     const dx = ball.x - peg.x;
     const dy = ball.y - peg.y;
     const minDistance = ball.radius + peg.radius;

@@ -37,6 +37,13 @@ import {
   useUpdateAdminGame,
   useUpdateAdminGameStatus,
 } from '@/services/admin';
+import {
+  BusinessTargetPicker,
+  GameScheduleFields,
+  GameVisualSettings,
+  GameWizard as GameWizardPage,
+} from './games/game-wizard';
+import { ImageSourceField } from '@/components/image-source-field';
 
 /* ─── Constants ─── */
 
@@ -65,6 +72,9 @@ type FormState = {
   type: string;
   description: string;
   ledBy: 'Platform' | 'Business';
+  businessTargetScope: 'All' | 'Specific';
+  targetBusinessId: string;
+  targetBusinessName: string;
   fallMode: 'sequential' | 'random';
   startAt: string;
   endAt: string;
@@ -93,6 +103,9 @@ const emptyForm = (): FormState => ({
   type: 'BallDrop',
   description: '',
   ledBy: 'Platform',
+  businessTargetScope: 'All',
+  targetBusinessId: '',
+  targetBusinessName: '',
   fallMode: 'random',
   startAt: '',
   endAt: '',
@@ -110,7 +123,7 @@ const emptyForm = (): FormState => ({
 const normalizeList = (value: any): any[] =>
   Array.isArray(value) ? value : value?.data ?? value?.items ?? [];
 
-const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Visuals', 'Review'];
+const WIZARD_STEPS = ['Type', 'Boxes', 'Rewards', 'Locations', 'Review'];
 
 /* ─── Main component ─── */
 
@@ -126,6 +139,7 @@ export const GamificationControl = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [leadershipFilter, setLeadershipFilter] = useState<'All' | 'Platform' | 'Business'>('All');
+  const [createPageOpen, setCreatePageOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [qrGame, setQrGame] = useState<any>(null);
@@ -160,7 +174,7 @@ export const GamificationControl = () => {
 
   const openCreate = () => {
     setEditingId(null);
-    setWizardOpen(true);
+    setCreatePageOpen(true);
   };
 
   const openEdit = (game: any) => {
@@ -202,6 +216,31 @@ export const GamificationControl = () => {
       },
     );
   };
+
+  if (createPageOpen) {
+    return (
+      <GameWizardPage
+        editingGame={null}
+        rewards={rewards}
+        businesses={businesses}
+        cities={cities}
+        citiesLoading={citiesQuery.isLoading}
+        citiesError={citiesQuery.isError}
+        isSaving={createGame.isPending}
+        onClose={() => setCreatePageOpen(false)}
+        onSubmit={(payload, done) => {
+          createGame.mutate(payload, {
+            onSuccess: () => {
+              done();
+              setCreatePageOpen(false);
+            },
+            onError: (error: any) => done(errorMessage(error)),
+          });
+        }}
+        variant="page"
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -602,6 +641,7 @@ function GameWizard({
 }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
+  const [visualSettingsOpen, setVisualSettingsOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => {
     if (!editingGame) return emptyForm();
     const editingBoxes = editingGame.boxes ?? [];
@@ -611,26 +651,33 @@ function GameWizard({
       type: editingGame.type ?? 'BallDrop',
       description: editingGame.description ?? '',
       ledBy: editingGame.ledBy === 'Business' ? 'Business' : 'Platform',
+      businessTargetScope: editingGame.businessTargetScope === 'Specific' ? 'Specific' : 'All',
+      targetBusinessId: editingGame.targetBusinessId ?? '',
+      targetBusinessName: editingGame.targetBusiness?.name ?? '',
       fallMode: editingGame.fallMode === 'sequential' ? 'sequential' : 'random',
       startAt: toDateInput(editingGame.startAt),
       endAt: toDateInput(editingGame.endAt),
       imageUrl: editingGame.imageUrl ?? '',
-      locationScope: editingGame.locationRule?.scope === 'Cities' ? 'Cities' : 'All',
-      cities: editingGame.locationRule?.cities ?? [],
+      locationScope: editingGame.ledBy === 'Business'
+        ? 'All'
+        : editingGame.locationRule?.scope === 'Cities' ? 'Cities' : 'All',
+      cities: editingGame.ledBy === 'Business' ? [] : editingGame.locationRule?.cities ?? [],
       boxes:
         editingBoxes.length > 0
           ? editingBoxes.map((box: any) => {
               const rewardSource =
-                editingGame.ledBy === 'Business' && !hasBusinessRewardBox
-                  ? 'Business'
-                  : box.rewardSource === 'Business' ? 'Business' : 'Admin';
+                editingGame.ledBy !== 'Business'
+                  ? 'Admin'
+                  : !hasBusinessRewardBox
+                    ? 'Business'
+                    : box.rewardSource === 'Business' ? 'Business' : 'Admin';
               return {
               order: box.order,
               label: box.label ?? `Box ${box.order + 1}`,
               weight: box.weight ?? 1,
               rewardSource,
               rewardId: rewardSource === 'Business' ? '' : box.rewardId ?? '',
-              businessId: box.businessId ?? '',
+              businessId: rewardSource === 'Business' ? box.businessId ?? '' : '',
               };
             })
           : emptyForm().boxes,
@@ -652,6 +699,11 @@ function GameWizard({
       return {
         ...current,
         ledBy,
+        businessTargetScope: ledBy === 'Business' ? current.businessTargetScope : 'All',
+        targetBusinessId: ledBy === 'Business' ? current.targetBusinessId : '',
+        targetBusinessName: ledBy === 'Business' ? current.targetBusinessName : '',
+        locationScope: ledBy === 'Business' ? 'All' : current.locationScope,
+        cities: ledBy === 'Business' ? [] : current.cities,
         boxes: current.boxes.map((box) => {
           const rewardSource =
             ledBy === 'Business'
@@ -685,6 +737,10 @@ function GameWizard({
   };
 
   const totalWeight = form.boxes.reduce((sum, box) => sum + (Number(box.weight) || 0), 0);
+  const visibleStepIndices = form.ledBy === 'Business'
+    ? [0, 1, 2, 4]
+    : [0, 3, 1, 2, 4];
+  const stepPosition = visibleStepIndices.indexOf(step);
   const createAdminReward = useCreateAdminReward();
   const [rewardModalBox, setRewardModalBox] = useState<number | null>(null);
   const [newReward, setNewReward] = useState({
@@ -701,6 +757,12 @@ function GameWizard({
   const validateStep = (): string => {
     if (step === 0) {
       if (!form.name.trim()) return 'Game name is required';
+      if (form.ledBy === 'Business' && form.businessTargetScope === 'Specific' && !form.targetBusinessId) {
+        return 'Select a business for this game';
+      }
+      if (form.startAt && form.endAt && form.endAt <= form.startAt) {
+        return 'The end date and time must be after the start date and time';
+      }
     }
     if (step === 1) {
       if (form.boxes.length === 0) return 'Add at least one reward box';
@@ -708,11 +770,6 @@ function GameWizard({
     }
     if (step === 2 && form.ledBy === 'Business' && !form.boxes.some((box) => box.rewardSource === 'Business')) {
       return 'A Business-led game needs at least one business-supplied box';
-    }
-    if (step === 3) {
-      if (form.ledBy === 'Business' && form.locationScope === 'Cities' && form.cities.length === 0) {
-        return 'Select at least one eligible city, or choose All Cities';
-      }
     }
     return '';
   };
@@ -724,7 +781,10 @@ function GameWizard({
       return;
     }
     setError('');
-    setStep((current) => Math.min(current + 1, WIZARD_STEPS.length - 1));
+    setStep((current) => {
+      const currentPosition = visibleStepIndices.indexOf(current);
+      return visibleStepIndices[Math.min(currentPosition + 1, visibleStepIndices.length - 1)];
+    });
   };
 
   const buildPayload = (status: 'Draft' | 'Active') => {
@@ -733,23 +793,33 @@ function GameWizard({
       type: form.type,
       description: form.description || undefined,
       ledBy: form.ledBy,
+      businessTargetScope: form.ledBy === 'Business' ? form.businessTargetScope : 'All',
+      targetBusinessId:
+        form.ledBy === 'Business' && form.businessTargetScope === 'Specific'
+          ? form.targetBusinessId
+          : undefined,
       fallMode: form.fallMode,
       status,
       startAt: form.startAt || undefined,
       endAt: form.endAt || undefined,
       imageUrl: form.imageUrl || undefined,
       visualConfig: form.visualConfig,
-      boxes: form.boxes.map((box) => ({
-        order: box.order,
-        label: box.label || `Box ${box.order + 1}`,
-        weight: Number(box.weight) || 0,
-        rewardSource: box.rewardSource,
-        ...(box.rewardSource === 'Admin' && box.rewardId ? { rewardId: box.rewardId } : {}),
-        ...(box.rewardSource === 'Business' && box.businessId ? { businessId: box.businessId } : {}),
-      })),
+      boxes: form.boxes.map((box) => {
+        const rewardSource = form.ledBy === 'Platform' ? 'Admin' : box.rewardSource;
+        const businessId =
+          form.businessTargetScope === 'Specific' ? form.targetBusinessId : box.businessId;
+        return {
+          order: box.order,
+          label: box.label || `Box ${box.order + 1}`,
+          weight: Number(box.weight) || 0,
+          rewardSource,
+          ...(rewardSource === 'Admin' && box.rewardId ? { rewardId: box.rewardId } : {}),
+          ...(rewardSource === 'Business' && businessId ? { businessId } : {}),
+        };
+      }),
       locationRule: {
-        scope: form.locationScope,
-        cities: form.locationScope === 'Cities' ? form.cities : [],
+        scope: form.ledBy === 'Business' ? 'All' : form.locationScope,
+        cities: form.ledBy === 'Business' || form.locationScope === 'All' ? [] : form.cities,
       },
     };
   };
@@ -821,29 +891,38 @@ function GameWizard({
               {editingGame ? 'Edit Game' : 'Create Game'}
             </h3>
             <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-              Step {step + 1} of {WIZARD_STEPS.length} · {WIZARD_STEPS[step]}
+              Step {stepPosition + 1} of {visibleStepIndices.length} · {WIZARD_STEPS[step]}
             </p>
           </div>
-          <button onClick={onClose} className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisualSettingsOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-orange-300 hover:text-orange-700"
+            >
+              <Sparkles size={14} /> Visual settings
+            </button>
+            <button onClick={onClose} className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Steps indicator */}
         <div className="flex items-center gap-1 overflow-x-auto border-b border-stone-100 px-6 py-3 no-scrollbar">
-          {WIZARD_STEPS.map((label, index) => (
+          {visibleStepIndices.map((wizardStep, index) => (
             <button
-              key={label}
-              onClick={() => index <= step && setStep(index)}
+              key={wizardStep}
+              onClick={() => index <= stepPosition && setStep(wizardStep)}
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
-                index === step
+                wizardStep === step
                   ? 'bg-stone-900 text-white'
-                  : index < step
+                  : wizardStep < step
                     ? 'bg-emerald-50 text-emerald-700'
                     : 'text-stone-300'
               }`}
             >
-              {index < step ? <Check size={11} /> : `${index + 1}.`} {label}
+              {wizardStep < step ? <Check size={11} /> : `${index + 1}.`} {WIZARD_STEPS[wizardStep]}
             </button>
           ))}
         </div>
@@ -904,6 +983,21 @@ function GameWizard({
                   ))}
                 </div>
               </div>
+
+              {form.ledBy === 'Business' && (
+                <BusinessTargetPicker
+                  scope={form.businessTargetScope}
+                  businessId={form.targetBusinessId}
+                  businessName={form.targetBusinessName}
+                  onChange={update}
+                />
+              )}
+
+              <GameScheduleFields
+                startAt={form.startAt}
+                endAt={form.endAt}
+                onChange={update}
+              />
             </div>
           )}
 
@@ -1026,33 +1120,39 @@ function GameWizard({
               <p className="text-sm text-stone-500">
                 {form.ledBy === 'Business'
                   ? 'Business-led games default to business-supplied boxes. Switch a box to Admin if the platform should supply it or leave it empty. Eligible businesses choose rewards from their Reward Library and activate participation before customers can play.'
-                  : 'Choose who supplies each reward. Admin boxes may be left with no reward; those boxes award nothing.'}
+                  : 'Platform-led games use Admin-supplied rewards. Leave a box without a reward for it to award nothing.'}
               </p>
               {form.boxes.map((box) => (
                 <div key={box.order} className="rounded-2xl border border-stone-100 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs font-black text-stone-900">Box {box.order + 1}</span>
-                    <div className="flex items-center gap-1 rounded-lg bg-stone-100 p-1">
-                      {(['Admin', 'Business'] as const).map((source) => (
-                        <button
-                          key={source}
-                          onClick={() =>
-                            updateBox(box.order, {
-                              rewardSource: source,
-                              ...(source === 'Admin' ? { businessId: '' } : {}),
-                            })
-                          }
-                          className={`rounded-md px-3 py-1 text-[10px] font-black uppercase tracking-wider ${
-                            box.rewardSource === source ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'
-                          }`}
-                        >
-                          {source}
-                        </button>
-                      ))}
-                    </div>
+                    {form.ledBy === 'Business' ? (
+                      <div className="flex items-center gap-1 rounded-lg bg-stone-100 p-1">
+                        {(['Admin', 'Business'] as const).map((source) => (
+                          <button
+                            key={source}
+                            onClick={() =>
+                              updateBox(box.order, {
+                                rewardSource: source,
+                                ...(source === 'Admin' ? { businessId: '' } : {}),
+                              })
+                            }
+                            className={`rounded-md px-3 py-1 text-[10px] font-black uppercase tracking-wider ${
+                              box.rewardSource === source ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'
+                            }`}
+                          >
+                            {source}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="rounded-md bg-stone-100 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-stone-700">
+                        Admin
+                      </span>
+                    )}
                   </div>
                   <div className="mt-3">
-                    {box.rewardSource === 'Admin' ? (
+                    {form.ledBy === 'Platform' || box.rewardSource === 'Admin' ? (
                       <>
                       <select
                         value={box.rewardId}
@@ -1078,18 +1178,20 @@ function GameWizard({
                       </button>
                       </>
                     ) : (
-                      <select
-                        value={box.businessId}
-                        onChange={(event) => updateBox(box.order, { businessId: event.target.value })}
-                        className={inputClass}
-                      >
-                        <option value="">Business to be assigned / self-serve</option>
-                        {businesses.map((business: any) => (
-                          <option key={business.id} value={business.id}>
-                            {business.name}
-                          </option>
-                        ))}
-                      </select>
+                      form.businessTargetScope !== 'Specific' && (
+                        <select
+                          value={box.businessId}
+                          onChange={(event) => updateBox(box.order, { businessId: event.target.value })}
+                          className={inputClass}
+                        >
+                          <option value="">Business to be assigned / self-serve</option>
+                          {businesses.map((business: any) => (
+                            <option key={business.id} value={business.id}>
+                              {business.name}
+                            </option>
+                          ))}
+                        </select>
+                      )
                     )}
                   </div>
                 </div>
@@ -1101,10 +1203,17 @@ function GameWizard({
             <div className="space-y-5">
               <div>
                 <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">Where is this game available?</p>
-                <div className="grid grid-cols-2 gap-3">
+                {form.ledBy === 'Business' && (
+                  <p className="mb-3 text-xs font-medium text-stone-500">
+                    Business-led games are available to all eligible businesses; city targeting is not needed.
+                  </p>
+                )}
+                <div className={`grid gap-3 ${form.ledBy === 'Business' ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {[
                     { value: 'All' as const, title: 'All Cities', desc: 'Available to every eligible business.' },
-                    { value: 'Cities' as const, title: 'Selected Cities', desc: 'Only businesses in chosen cities see it.' },
+                    ...(form.ledBy === 'Platform'
+                      ? [{ value: 'Cities' as const, title: 'Selected Cities', desc: 'Only businesses in chosen cities see it.' }]
+                      : []),
                   ].map((option) => (
                     <button
                       key={option.value}
@@ -1123,7 +1232,7 @@ function GameWizard({
                 </div>
               </div>
 
-              {form.locationScope === 'Cities' && (
+              {form.ledBy === 'Platform' && form.locationScope === 'Cities' && (
                 <div>
                   <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">
                     Eligible cities (from Central Hub)
@@ -1167,88 +1276,10 @@ function GameWizard({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Start date (optional)">
-                  <input type="datetime-local" value={form.startAt} onChange={(event) => update({ startAt: event.target.value })} className={inputClass} />
-                </Field>
-                <Field label="End date (optional)">
-                  <input type="datetime-local" value={form.endAt} onChange={(event) => update({ endAt: event.target.value })} className={inputClass} />
-                </Field>
-              </div>
             </div>
           )}
 
           {step === 4 && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Background colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.backgroundColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, backgroundColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-                <Field label="Accent colour">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className="h-10 w-14 cursor-pointer rounded-lg border border-stone-200 bg-white p-1"
-                    />
-                    <input
-                      value={form.visualConfig.primaryColor}
-                      onChange={(event) =>
-                        update({ visualConfig: { ...form.visualConfig, primaryColor: event.target.value } })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-                </Field>
-              </div>
-              <Field label="Background image URL (optional)">
-                <input
-                  value={form.visualConfig.backgroundImage}
-                  onChange={(event) =>
-                    update({ visualConfig: { ...form.visualConfig, backgroundImage: event.target.value } })
-                  }
-                  placeholder="https://…"
-                  className={inputClass}
-                />
-              </Field>
-              <div
-                className="flex h-40 items-center justify-center rounded-2xl border border-stone-200 text-white"
-                style={{
-                  backgroundColor: form.visualConfig.backgroundColor,
-                  backgroundImage: form.visualConfig.backgroundImage
-                    ? `url(${form.visualConfig.backgroundImage})`
-                    : undefined,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                }}
-              >
-                <div className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-black uppercase tracking-widest" style={{ backgroundColor: form.visualConfig.primaryColor }}>
-                  <Sparkles size={14} /> Game preview
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 5 && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-stone-100 bg-stone-50 p-5">
                 <h4 className="text-sm font-black text-stone-900">{form.name || 'Untitled game'}</h4>
@@ -1258,7 +1289,17 @@ function GameWizard({
                 <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
                   <SummaryRow label="Boxes" value={String(form.boxes.length)} />
                   <SummaryRow label="Total weight" value={String(totalWeight)} />
-                  <SummaryRow label="Location" value={form.locationScope === 'All' ? 'All cities' : `${form.cities.length} cities`} />
+                  <SummaryRow label="Starts" value={form.startAt ? new Date(form.startAt).toLocaleString() : 'Immediately'} />
+                  <SummaryRow label="Ends" value={form.endAt ? new Date(form.endAt).toLocaleString() : 'No end date'} />
+                  <SummaryRow
+                    label="Business reach"
+                    value={form.ledBy !== 'Business'
+                      ? 'Not applicable'
+                      : form.businessTargetScope === 'Specific'
+                        ? form.targetBusinessName || 'Specific business'
+                        : 'All businesses'}
+                  />
+                  <SummaryRow label="Location" value={form.ledBy === 'Business' ? 'Not required' : form.locationScope === 'All' ? 'All cities' : `${form.cities.length} cities`} />
                   <SummaryRow label="Reward sources" value={`${form.boxes.filter((b) => b.rewardSource === 'Admin').length} admin / ${form.boxes.filter((b) => b.rewardSource === 'Business').length} business`} />
                 </div>
               </div>
@@ -1316,9 +1357,11 @@ function GameWizard({
                 <Field label="CTA label">
                   <input value={newReward.ctaLabel} onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })} placeholder="Get Now, Visit Now…" className={inputClass} />
                 </Field>
-                <Field label="Image URL">
-                  <input type="url" value={newReward.imageUrl} onChange={(event) => setNewReward({ ...newReward, imageUrl: event.target.value })} className={inputClass} />
-                </Field>
+                <ImageSourceField
+                  label="Reward image"
+                  value={newReward.imageUrl}
+                  onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+                />
                 <Field label="Redemption/action link">
                   <input type="url" value={newReward.actionUrl} onChange={(event) => setNewReward({ ...newReward, actionUrl: event.target.value })} className={inputClass} />
                 </Field>
@@ -1344,14 +1387,14 @@ function GameWizard({
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 border-t border-stone-100 px-6 py-4">
           <button
-            onClick={() => (step === 0 ? onClose() : setStep((current) => current - 1))}
+            onClick={() => (stepPosition === 0 ? onClose() : setStep(visibleStepIndices[stepPosition - 1]))}
             className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-stone-500 hover:border-stone-300"
           >
-            <ChevronLeft size={14} /> {step === 0 ? 'Cancel' : 'Back'}
+            <ChevronLeft size={14} /> {stepPosition === 0 ? 'Cancel' : 'Back'}
           </button>
 
           <div className="flex items-center gap-2">
-            {step < WIZARD_STEPS.length - 1 ? (
+            {stepPosition < visibleStepIndices.length - 1 ? (
               <button
                 onClick={goNext}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-white hover:bg-stone-800"
@@ -1380,6 +1423,13 @@ function GameWizard({
           </div>
         </div>
       </motion.div>
+      {visualSettingsOpen && (
+        <GameVisualSettings
+          visualConfig={form.visualConfig}
+          onChange={(visualConfig) => update({ visualConfig })}
+          onClose={() => setVisualSettingsOpen(false)}
+        />
+      )}
     </motion.div>
   );
 }

@@ -9,22 +9,45 @@ import {
   Gamepad2,
   Loader2,
   MapPin,
+  Plus,
   Save,
+  X,
 } from 'lucide-react';
 import {
+  useCreateBusinessReward,
   useBusinessRewards,
   useEligibleBusinessGames,
   useSaveBusinessGameRewards,
   useUpdateBusinessGameParticipation,
 } from '@/services/business';
+import { ImageSourceField } from '@/components/image-source-field';
 
 function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
   const saveRewards = useSaveBusinessGameRewards();
+  const createReward = useCreateBusinessReward();
   const updateParticipation = useUpdateBusinessGameParticipation();
   const businessBoxes = game.boxes.filter((box: any) => box.rewardSource === 'Business');
   const [selectedRewards, setSelectedRewards] = useState<Record<string, string>>({});
+  const [createdRewards, setCreatedRewards] = useState<any[]>([]);
+  const [createRewardBoxId, setCreateRewardBoxId] = useState<string | null>(null);
+  const [createRewardError, setCreateRewardError] = useState('');
+  const [newReward, setNewReward] = useState({
+    name: '',
+    type: 'Discount',
+    value: '0',
+    totalStock: '1',
+    description: '',
+    couponCode: '',
+    affiliateLink: '',
+    ctaLabel: 'Claim Now',
+    imageUrl: '',
+  });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const rewardOptions = useMemo(
+    () => Array.from(new Map([...rewards, ...createdRewards].map((reward) => [reward.id, reward])).values()),
+    [createdRewards, rewards],
+  );
 
   useEffect(() => {
     setSelectedRewards(
@@ -38,6 +61,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
 
   const assignedRewardCount = businessBoxes.filter((box: any) => selectedRewards[box.id]).length;
   const emptyBoxCount = businessBoxes.length - assignedRewardCount;
+  const createRewardBoxNumber = businessBoxes.find((box: any) => box.id === createRewardBoxId)?.order;
   const playUrl = typeof window === 'undefined'
     ? game.playUrl
     : new URL(game.playUrl, window.location.origin).toString();
@@ -55,6 +79,55 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
       {
         onSuccess: () => setMessage('Rewards saved. Assign at least one reward to activate; other boxes may stay empty.'),
         onError: (reason: any) => setError(reason?.response?.data?.message ?? 'Could not save game rewards.'),
+      },
+    );
+  };
+
+  const submitNewReward = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCreateRewardError('');
+    if (!newReward.name.trim()) {
+      setCreateRewardError('Reward name is required.');
+      return;
+    }
+
+    createReward.mutate(
+      {
+        name: newReward.name.trim(),
+        type: newReward.type,
+        value: newReward.value || '0',
+        totalStock: Number(newReward.totalStock) || 0,
+        description: newReward.description.trim() || undefined,
+        ...(newReward.type === 'Voucher' && newReward.couponCode.trim()
+          ? { couponCode: newReward.couponCode.trim() }
+          : {}),
+        ...(newReward.affiliateLink.trim() ? { affiliateLink: newReward.affiliateLink.trim() } : {}),
+        ...(newReward.ctaLabel.trim() ? { ctaLabel: newReward.ctaLabel.trim() } : {}),
+        ...(newReward.imageUrl.trim() ? { imageUrl: newReward.imageUrl.trim() } : {}),
+      },
+      {
+        onSuccess: (reward: any) => {
+          if (createRewardBoxId) {
+            setCreatedRewards((current) => [...current.filter((item) => item.id !== reward.id), reward]);
+            setSelectedRewards((current) => ({ ...current, [createRewardBoxId]: reward.id }));
+          }
+          setCreateRewardBoxId(null);
+          setNewReward({
+            name: '',
+            type: 'Discount',
+            value: '0',
+            totalStock: '1',
+            description: '',
+            couponCode: '',
+            affiliateLink: '',
+            ctaLabel: 'Claim Now',
+            imageUrl: '',
+          });
+          setMessage('Reward created and selected. Save rewards to assign it to this game.');
+          setError('');
+        },
+        onError: (reason: any) =>
+          setCreateRewardError(reason?.response?.data?.message ?? 'Could not create reward.'),
       },
     );
   };
@@ -118,18 +191,30 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
               </p>
             </div>
             {box.rewardSource === 'Business' ? (
-              <select
-                value={selectedRewards[box.id] ?? ''}
-                onChange={(event) => setSelectedRewards((current) => ({ ...current, [box.id]: event.target.value }))}
-                className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 focus:border-orange-400 focus:outline-none"
-              >
-                <option value="">No reward — leave this box empty</option>
-                {rewards.map((reward) => (
-                  <option key={reward.id} value={reward.id}>
-                    {reward.name}{reward.isActive ? '' : ' (Inactive)'}
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-2">
+                <select
+                  value={selectedRewards[box.id] ?? ''}
+                  onChange={(event) => setSelectedRewards((current) => ({ ...current, [box.id]: event.target.value }))}
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 focus:border-orange-400 focus:outline-none"
+                >
+                  <option value="">No reward — leave this box empty</option>
+                  {rewardOptions.map((reward) => (
+                    <option key={reward.id} value={reward.id}>
+                      {reward.name}{reward.isActive ? '' : ' (Inactive)'}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateRewardBoxId(box.id);
+                    setCreateRewardError('');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 px-3 py-2 text-[11px] font-black text-orange-700 hover:bg-orange-50"
+                >
+                  <Plus size={13} /> Create reward
+                </button>
+              </div>
             ) : (
               <div className="rounded-xl bg-white px-3 py-2.5 text-sm font-semibold text-stone-700">
                 {box.reward?.name ?? 'Platform reward'}
@@ -207,6 +292,147 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           {error || message}
         </p>
       )}
+
+      {createRewardBoxId && (
+        <div
+          className="fixed inset-0 z-[240] flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`create-game-reward-${game.id}`}
+          onClick={() => !createReward.isPending && setCreateRewardBoxId(null)}
+        >
+          <form
+            onSubmit={submitNewReward}
+            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id={`create-game-reward-${game.id}`} className="text-lg font-black text-stone-900">
+                  Create reward for Box {createRewardBoxNumber === undefined ? '' : createRewardBoxNumber + 1}
+                </h2>
+                <p className="mt-1 text-xs text-stone-500">The reward will be added to your business reward library and selected for this box.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateRewardBoxId(null)}
+                disabled={createReward.isPending}
+                aria-label="Close create reward"
+                className="rounded-full p-2 text-stone-400 hover:bg-stone-100 disabled:opacity-50"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-bold text-stone-600">
+                Reward name
+                <input
+                  required
+                  value={newReward.name}
+                  onChange={(event) => setNewReward({ ...newReward, name: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-bold text-stone-600">
+                Reward type
+                <select
+                  value={newReward.type}
+                  onChange={(event) => setNewReward({ ...newReward, type: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-800"
+                >
+                  {['Discount', 'Voucher', 'FreeProduct', 'Cashback', 'Points'].map((type) => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-bold text-stone-600">
+                Value
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={newReward.value}
+                  onChange={(event) => setNewReward({ ...newReward, value: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-bold text-stone-600">
+                Stock quantity
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={newReward.totalStock}
+                  onChange={(event) => setNewReward({ ...newReward, totalStock: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+              {newReward.type === 'Voucher' && (
+                <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
+                  Coupon code
+                  <input
+                    value={newReward.couponCode}
+                    onChange={(event) => setNewReward({ ...newReward, couponCode: event.target.value })}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                  />
+                </label>
+              )}
+              <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
+                Redemption/action link
+                <input
+                  type="url"
+                  value={newReward.affiliateLink}
+                  onChange={(event) => setNewReward({ ...newReward, affiliateLink: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-bold text-stone-600">
+                CTA label
+                <input
+                  value={newReward.ctaLabel}
+                  onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+              <ImageSourceField
+                label="Reward image"
+                value={newReward.imageUrl}
+                onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+              />
+              <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
+                Description
+                <textarea
+                  rows={3}
+                  value={newReward.description}
+                  onChange={(event) => setNewReward({ ...newReward, description: event.target.value })}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
+                />
+              </label>
+            </div>
+
+            {createRewardError && <p role="alert" className="text-xs font-semibold text-red-600">{createRewardError}</p>}
+
+            <div className="flex justify-end gap-2 border-t border-stone-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setCreateRewardBoxId(null)}
+                disabled={createReward.isPending}
+                className="rounded-xl border border-stone-200 px-4 py-2.5 text-xs font-bold text-stone-600 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={createReward.isPending}
+                className="rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
+              >
+                {createReward.isPending ? 'Creating…' : 'Create & select'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </article>
   );
 }
@@ -233,7 +459,7 @@ export default function BusinessGamesPage() {
       <section aria-label="How to participate in games" className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
         <h2 className="text-xs font-black uppercase tracking-wider text-blue-900">How to participate</h2>
         <ol className="mt-2 grid gap-2 text-xs leading-relaxed text-blue-900 md:grid-cols-3">
-          <li><span className="font-bold">1.</span> Create an active reward with a CTA link in your Reward Library.</li>
+          <li><span className="font-bold">1.</span> Create an active reward in your Reward Library or directly from a business-supplied box.</li>
           <li><span className="font-bold">2.</span> Choose rewards for boxes that should award a prize. Leave other business-supplied boxes empty for no-prize outcomes.</li>
           <li><span className="font-bold">3.</span> Save and activate with at least one reward assigned. Platform reward boxes are managed by Admin.</li>
         </ol>

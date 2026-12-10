@@ -1,13 +1,19 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { PublicService } from './public.service';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 
 @ApiTags('Public')
 @Public()
 @Controller()
 export class PublicController {
-  constructor(private readonly publicService: PublicService) {}
+  constructor(
+    private readonly publicService: PublicService,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Get('boroughs')
   @ApiOperation({ summary: 'List all boroughs' })
@@ -146,7 +152,20 @@ export class PublicController {
 
   @Get('play/:code')
   @ApiOperation({ summary: 'Resolve QR/play code to business attribution' })
-  getPlayContext(@Param('code') code: string) {
-    return this.publicService.getPlayContext(code);
+  getPlayContext(@Param('code') code: string, @Req() req: any) {
+    return this.publicService.getPlayContext(code, this.getOptionalUserId(req));
+  }
+
+  private getOptionalUserId(req: any): string | undefined {
+    const token = req.cookies?.accessToken || req.headers?.authorization?.replace('Bearer ', '');
+    if (!token) return undefined;
+    try {
+      const payload = this.jwtService.verify(token, {
+        secret: this.configService.get('JWT_SECRET', 'dev-secret'),
+      });
+      return payload.sub;
+    } catch {
+      return undefined;
+    }
   }
 }

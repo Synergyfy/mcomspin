@@ -1,6 +1,7 @@
 export {
   useAdminDashboard,
   useAdminBusinesses,
+  useAdminBusinessDirectory,
   useAdminBusiness,
   useUpdateAdminBusiness,
   useAdminCustomers,

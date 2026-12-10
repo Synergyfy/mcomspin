@@ -1,7 +1,40 @@
 import { PublicService } from './public.service';
 
 describe('PublicService game preview', () => {
-  it('lists active playable games and excludes business games with no eligible locations', async () => {
+  it('only exposes the targeted business for a specific-business game', async () => {
+    const prisma = {
+      game: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'game-1',
+          slug: 'targeted-game',
+          name: 'Targeted Game',
+          type: 'BallDrop',
+          ledBy: 'Business',
+          businessTargetScope: 'Specific',
+          targetBusinessId: 'business-1',
+          locationRule: null,
+          boxes: [],
+          businessParticipations: [
+            {
+              businessId: 'business-1',
+              business: { id: 'business-1', name: 'Target Business', businessLocations: [], locations: [] },
+            },
+            {
+              businessId: 'business-2',
+              business: { id: 'business-2', name: 'Other Business', businessLocations: [], locations: [] },
+            },
+          ],
+        }),
+      },
+    } as any;
+    const service = new PublicService(prisma);
+
+    const result = await service.getGameBySlug('targeted-game');
+
+    expect(result.businesses.map(({ id }) => id)).toEqual(['business-1']);
+  });
+
+  it('lists active playable non-business games only', async () => {
     const game = (overrides: Record<string, unknown> = {}) => ({
       id: 'game-1',
       slug: 'platform-game',
@@ -21,56 +54,6 @@ describe('PublicService game preview', () => {
       game: {
         findMany: jest.fn().mockResolvedValue([
           game(),
-          game({
-            id: 'business-outside',
-            slug: 'business-outside',
-            ledBy: 'Business',
-            locationRule: { scope: 'Cities', cities: ['London'] },
-            businessParticipations: [{
-              businessId: 'business-1',
-              business: { id: 'business-1', name: 'Business', businessLocations: [{ city: 'Birmingham' }] },
-            }],
-          }),
-          game({
-            id: 'business-inside',
-            slug: 'business-inside',
-            ledBy: 'Business',
-            locationRule: { scope: 'Cities', cities: ['London'] },
-            businessParticipations: [{
-              businessId: 'business-2',
-              business: { id: 'business-2', name: 'Eligible Business', businessLocations: [{ city: 'London' }] },
-            }],
-          }),
-          game({
-            id: 'business-legacy-location',
-            slug: 'business-legacy-location',
-            ledBy: 'Business',
-            locationRule: { scope: 'Cities', cities: ['London'] },
-            businessParticipations: [{
-              businessId: 'business-3',
-              business: {
-                id: 'business-3',
-                name: 'Legacy Location Business',
-                businessLocations: [],
-                locations: [{ city: 'London' }],
-              },
-            }],
-          }),
-          game({
-            id: 'business-all-cities',
-            slug: 'business-all-cities',
-            ledBy: 'Business',
-            locationRule: { scope: 'All', cities: [] },
-            businessParticipations: [{
-              businessId: 'business-4',
-              business: {
-                id: 'business-4',
-                name: 'Business Without Location',
-                businessLocations: [],
-                locations: [],
-              },
-            }],
-          }),
         ]),
       },
     } as any;
@@ -78,13 +61,12 @@ describe('PublicService game preview', () => {
 
     const result = await service.getActiveGames();
 
-    expect(result.map(({ slug }) => slug)).toEqual([
-      'platform-game',
-      'business-inside',
-      'business-legacy-location',
-      'business-all-cities',
-    ]);
-    expect(result[2].businesses[0].cities).toEqual(['London']);
+    expect(prisma.game.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ ledBy: { not: 'Business' } }),
+      }),
+    );
+    expect(result.map(({ slug }) => slug)).toEqual(['platform-game']);
     expect(result[0].boxes).toEqual([{ id: 'box-1', order: 0, label: 'Box 1' }]);
     expect(JSON.stringify(result)).not.toContain('weight');
     expect(JSON.stringify(result)).not.toContain('rewardId');

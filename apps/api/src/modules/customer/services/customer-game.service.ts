@@ -22,7 +22,7 @@ export class CustomerGameService {
 
     if (game.ledBy === 'Business') {
       if (!businessId) throw new BadRequestException('Select an eligible business to play this game');
-      await this.assertBusinessParticipation(game.id, businessId);
+      await this.assertBusinessParticipation(game.id, businessId, customerId);
     }
 
     let weeklyLimit = 20;
@@ -325,7 +325,20 @@ export class CustomerGameService {
     return { tracked: true };
   }
 
-  private async assertBusinessParticipation(gameId: string, businessId: string) {
+  private async assertBusinessLink(customerId: string, businessId: string) {
+    const link = await this.prisma.interestSignal.findFirst({
+      where: { customerId, businessId, signalType: { in: ['link', 'follow', 'scan'] } },
+      select: { id: true },
+    });
+    if (!link) {
+      throw new ForbiddenException('Interact with this business link before playing its games');
+    }
+  }
+
+  private async assertBusinessParticipation(gameId: string, businessId: string, customerId?: string) {
+    if (customerId) {
+      await this.assertBusinessLink(customerId, businessId);
+    }
     const [game, businessLocations, legacyLocations, participation] = await Promise.all([
       this.prisma.game.findUnique({
         where: { id: gameId },
@@ -358,6 +371,9 @@ export class CustomerGameService {
     ]);
     if (!game || !participation || participation.status !== 'Active') {
       throw new ForbiddenException('This business has not activated this game');
+    }
+    if (game.businessTargetScope === 'Specific' && game.targetBusinessId !== businessId) {
+      throw new ForbiddenException('This game is not available to this business');
     }
 
     const cities = new Set(

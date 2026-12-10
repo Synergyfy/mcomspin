@@ -15,6 +15,7 @@ import { UpdateGameDto } from '../dto/update-game.dto';
 const GAME_INCLUDE = {
   boxes: { orderBy: { order: 'asc' as const }, include: { reward: true } },
   locationRule: true,
+  targetBusiness: { select: { id: true, name: true, isActive: true } },
   configs: true,
   _count: { select: { sessions: true } },
 };
@@ -66,6 +67,11 @@ export class AdminGamesService {
   async create(dto: CreateGameDto) {
     this.assertBoxesValid(dto.boxes, dto.fallMode);
     this.assertBusinessRewardBox(dto.boxes, dto.ledBy);
+    const businessTargetScope =
+      dto.ledBy === 'Business' ? dto.businessTargetScope ?? 'All' : 'All';
+    const targetBusinessId =
+      businessTargetScope === 'Specific' ? dto.targetBusinessId ?? null : null;
+    await this.assertBusinessTarget(businessTargetScope, targetBusinessId);
 
     const status = dto.status ?? GameStatus.Draft;
     if (status === GameStatus.Active) {
@@ -81,6 +87,8 @@ export class AdminGamesService {
           type: dto.type,
           description: dto.description ?? null,
           ledBy: dto.ledBy,
+          businessTargetScope,
+          targetBusinessId,
           fallMode: dto.fallMode,
           status,
           isActive: dto.isActive ?? status === GameStatus.Active,
@@ -118,10 +126,27 @@ export class AdminGamesService {
     });
     if (!game) throw new NotFoundException('Game not found');
 
+    const changesBusinessTarget =
+      dto.ledBy !== undefined ||
+      dto.businessTargetScope !== undefined ||
+      dto.targetBusinessId !== undefined;
+    const businessTargetScope = changesBusinessTarget
+      ? (dto.ledBy ?? game.ledBy) === 'Business'
+        ? dto.businessTargetScope ?? game.businessTargetScope
+        : 'All'
+      : game.businessTargetScope;
+    const targetBusinessId = changesBusinessTarget && businessTargetScope === 'Specific'
+      ? dto.targetBusinessId ?? game.targetBusinessId
+      : null;
+    if (changesBusinessTarget) {
+      await this.assertBusinessTarget(businessTargetScope, targetBusinessId);
+    }
+
     const changesGameRules =
       dto.boxes !== undefined ||
       dto.fallMode !== undefined ||
       dto.ledBy !== undefined ||
+      changesBusinessTarget ||
       dto.locationRule !== undefined ||
       dto.rules !== undefined ||
       dto.visualConfig !== undefined ||
@@ -149,6 +174,9 @@ export class AdminGamesService {
       ...(dto.description !== undefined ? { description: dto.description } : {}),
       ...(dto.type !== undefined ? { type: dto.type } : {}),
       ...(dto.ledBy !== undefined ? { ledBy: dto.ledBy } : {}),
+      ...(changesBusinessTarget
+        ? { businessTargetScope, targetBusinessId }
+        : {}),
       ...(dto.fallMode !== undefined ? { fallMode: dto.fallMode } : {}),
       ...(dto.status !== undefined
         ? { status: dto.status, isActive: dto.status === GameStatus.Active }
@@ -316,6 +344,21 @@ export class AdminGamesService {
       throw new BadRequestException(
         'Business-led games need at least one business-supplied reward box',
       );
+    }
+  }
+
+  private async assertBusinessTarget(scope: string, businessId: string | null) {
+    if (scope !== 'Specific') return;
+    if (!businessId) {
+      throw new BadRequestException('Select a business for a specific-business game');
+    }
+
+    const business = await this.prisma.business.findFirst({
+      where: { id: businessId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!business) {
+      throw new BadRequestException('The selected business does not exist');
     }
   }
 

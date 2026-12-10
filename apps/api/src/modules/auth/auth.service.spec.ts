@@ -67,6 +67,18 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('refreshToken');
     });
 
+    it('normalizes email casing and whitespace when logging in', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await service.login({ ...dto, email: '  Test@Test.com  ' });
+
+      expect(mockPrisma.user.findUnique).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ where: { email: 'test@test.com' } }),
+      );
+    });
+
     describe('loginWithMcom', () => {
       it('provisions a CHS customer with the mapped local role', async () => {
         mockPrisma.role.upsert.mockResolvedValue({ id: 'role-customer' });

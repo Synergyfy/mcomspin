@@ -55,6 +55,31 @@ export function useAdminBusinesses() {
   });
 }
 
+export function useAdminBusinessDirectory({
+  page,
+  search,
+  enabled,
+}: {
+  page: number;
+  search: string;
+  enabled: boolean;
+}) {
+  return useQuery({
+    queryKey: [...adminKeys.businesses.all, 'directory', page, search],
+    queryFn: async () => {
+      const response = await api
+        .get('/admin/businesses', {
+          params: { page, limit: 20, ...(search ? { search } : {}) },
+        });
+      const body = response.data?.data ?? response.data;
+      return Array.isArray(body)
+        ? { data: body, meta: response.data?.meta }
+        : body;
+    },
+    enabled,
+  });
+}
+
 export function useAdminBusiness(id: string) {
   return useQuery({
     queryKey: adminKeys.businesses.detail(id),

@@ -277,7 +277,8 @@ export class PublicService {
     if (!game) throw new NotFoundException('Game not found or unavailable');
 
     const eligibleParticipations = game.ledBy === 'Business'
-      ? game.businessParticipations.filter(({ business }) =>
+      ? game.businessParticipations.filter(({ businessId, business }) =>
+          (game.businessTargetScope !== 'Specific' || businessId === game.targetBusinessId) &&
           this.hasEligibleBusinessLocation(this.getBusinessCities(business), game.locationRule),
         )
       : [];
@@ -313,6 +314,7 @@ export class PublicService {
         status: 'Active',
         isActive: true,
         deletedAt: null,
+        ledBy: { not: 'Business' },
         AND: [
           { OR: [{ startAt: null }, { startAt: { lte: now } }] },
           { OR: [{ endAt: null }, { endAt: { gte: now } }] },
@@ -457,12 +459,23 @@ export class PublicService {
     }));
   }
 
-  async getPlayContext(code: string) {
+  async getPlayContext(code: string, customerId?: string) {
     const qlink = await this.prisma.qLink.findFirst({
       where: { code, isActive: true, deletedAt: null },
       include: { business: { select: { id: true, name: true, slug: true, logoUrl: true } } },
     });
     if (!qlink) throw new NotFoundException('QR code not found');
+    if (customerId) {
+      const existing = await this.prisma.interestSignal.findFirst({
+        where: { customerId, businessId: qlink.businessId, signalType: 'link' },
+        select: { id: true },
+      });
+      if (!existing) {
+        await this.prisma.interestSignal.create({
+          data: { customerId, businessId: qlink.businessId, signalType: 'link', metadata: { qlinkId: qlink.id, code: qlink.code } },
+        });
+      }
+    }
     return {
       qrCodeId: qlink.id,
       code: qlink.code,
