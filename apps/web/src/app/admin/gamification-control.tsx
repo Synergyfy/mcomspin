@@ -43,6 +43,7 @@ import {
   GameVisualSettings,
   GameWizard as GameWizardPage,
 } from './games/game-wizard';
+import { ImageSourceField } from '@/components/image-source-field';
 
 /* ─── Constants ─── */
 
@@ -1356,9 +1357,11 @@ function GameWizard({
                 <Field label="CTA label">
                   <input value={newReward.ctaLabel} onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })} placeholder="Get Now, Visit Now…" className={inputClass} />
                 </Field>
-                <Field label="Image URL">
-                  <input type="url" value={newReward.imageUrl} onChange={(event) => setNewReward({ ...newReward, imageUrl: event.target.value })} className={inputClass} />
-                </Field>
+                <ImageSourceField
+                  label="Reward image"
+                  value={newReward.imageUrl}
+                  onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+                />
                 <Field label="Redemption/action link">
                   <input type="url" value={newReward.actionUrl} onChange={(event) => setNewReward({ ...newReward, actionUrl: event.target.value })} className={inputClass} />
                 </Field>

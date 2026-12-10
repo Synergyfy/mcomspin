@@ -6,6 +6,7 @@ import {
   X, ArrowLeft, ChevronRight, ChevronLeft, Check, Loader2, AlertCircle, Dice5, ListOrdered,
   Store, Globe, Percent, Play, Sparkles, CalendarDays, Search, Clock3,
 } from 'lucide-react';
+import { ImageSourceField } from '@/components/image-source-field';
 import { useAdminBusinessDirectory, useCreateAdminReward } from '@/services/admin';
 
 const GAME_TYPES = ['BallDrop', 'SpinWheel', 'ScratchCard', 'MatchGame', 'LuckyDraw'];
@@ -752,9 +753,11 @@ export function GameWizard({
                 <Field label="CTA label">
                   <input value={newReward.ctaLabel} onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })} placeholder="Get Now, Visit Now…" className={inputClass} />
                 </Field>
-                <Field label="Image URL">
-                  <input type="url" value={newReward.imageUrl} onChange={(event) => setNewReward({ ...newReward, imageUrl: event.target.value })} className={inputClass} />
-                </Field>
+                <ImageSourceField
+                  label="Reward image"
+                  value={newReward.imageUrl}
+                  onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+                />
                 <Field label="Redemption/action link">
                   <input type="url" value={newReward.actionUrl} onChange={(event) => setNewReward({ ...newReward, actionUrl: event.target.value })} className={inputClass} />
                 </Field>
@@ -919,14 +922,11 @@ export function GameVisualSettings({
             </div>
           </Field>
         </div>
-        <Field label="Background image URL (optional)">
-          <input
-            value={visualConfig.backgroundImage}
-            onChange={(event) => onChange({ ...visualConfig, backgroundImage: event.target.value })}
-            placeholder="https://…"
-            className={inputClass}
-          />
-        </Field>
+        <ImageSourceField
+          label="Background image (optional)"
+          value={visualConfig.backgroundImage}
+          onChange={(backgroundImage) => onChange({ ...visualConfig, backgroundImage })}
+        />
         <div
           className="flex h-40 items-center justify-center rounded-2xl border border-stone-200 text-white"
           style={{
