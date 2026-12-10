@@ -23,6 +23,8 @@ const errorMessages: Record<string, string> = {
 export default function AuthPage() {
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5005/api/v1').replace(/\/+$/, '');
+  const centralHubSignInUrl = `${apiUrl}/auth/sso/login`;
 
   useEffect(() => {
     const errorCode = new URLSearchParams(window.location.search).get('error');
@@ -43,11 +45,10 @@ export default function AuthPage() {
     setIsRedirecting(true);
     setError(null);
 
-    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5005/api/v1').replace(/\/+$/, '');
     const params = new URLSearchParams(window.location.search);
     const returnTo = params.get('returnTo');
     const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
-    window.location.assign(`${apiUrl}/auth/sso/login${query}`);
+    window.location.assign(`${centralHubSignInUrl}${query}`);
   };
 
   return (
@@ -82,7 +83,11 @@ export default function AuthPage() {
         </button>
 
         <p className="mt-6 text-xs leading-relaxed text-[#999]">
-          New to MCOM? Create or manage your account through Central Hub Solution.
+          New to MCOM?{' '}
+          <a href={centralHubSignInUrl} className="font-semibold text-[#f97316] underline underline-offset-2 hover:text-[#d85f0b]">
+            Create or manage your account
+          </a>{' '}
+          through Central Hub Solution.
         </p>
       </section>
     </main>
