@@ -69,7 +69,7 @@ export function useAdminBusinessDirectory({
     queryFn: async () => {
       const response = await api
         .get('/admin/businesses', {
-          params: { page, limit: 20, ...(search ? { search } : {}) },
+          params: { page, limit: 5, ...(search ? { search } : {}) },
         });
       const body = response.data?.data ?? response.data;
       return Array.isArray(body)
@@ -269,11 +269,10 @@ export function useUpdateAdminGameStatus() {
 
 /* ─── Rewards ─── */
 
-export function useAdminRewards() {
+export function useAdminRewards(params?: { page?: number; limit?: number; search?: string }) {
   return useQuery({
-    queryKey: adminKeys.rewards.all,
-    queryFn: () =>
-      api.get('/admin/rewards').then((r) => r.data.data ?? r.data),
+    queryKey: [...adminKeys.rewards.all, params],
+    queryFn: () => api.get('/admin/rewards', { params }).then((r) => r.data.data ?? r.data),
   });
 }
 

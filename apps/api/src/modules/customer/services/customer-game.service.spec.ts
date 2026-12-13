@@ -176,6 +176,39 @@ describe('CustomerGameService', () => {
         .rejects.toThrow('Interact with this business link before playing its games');
     });
 
+    it('records a valid Business game link interaction for a customer', async () => {
+      mockPrisma.game.findFirst.mockResolvedValue({ id: 'game-1' } as any);
+      mockPrisma.business.findFirst.mockResolvedValue({ id: 'biz-1' } as any);
+      mockPrisma.game.findUnique.mockResolvedValue({
+        id: 'game-1',
+        businessTargetScope: 'All',
+        locationRule: { scope: 'All', cities: [] },
+        boxes: [{ id: 'box-1' }],
+      } as any);
+      mockPrisma.businessLocation.findMany.mockResolvedValue([]);
+      mockPrisma.location.findMany.mockResolvedValue([]);
+      mockPrisma.businessGameParticipation.findUnique.mockResolvedValue({
+        status: 'Active',
+        rewards: [{
+          gameBoxId: 'box-1',
+          reward: { isActive: true, deletedAt: null },
+        }],
+      } as any);
+      mockPrisma.interestSignal.findFirst.mockResolvedValue(null);
+
+      await expect(service.recordBusinessGameLinkInteraction('cust-1', 'game-1', 'biz-1'))
+        .resolves.toEqual({ tracked: true });
+
+      expect(mockPrisma.interestSignal.create).toHaveBeenCalledWith({
+        data: {
+          customerId: 'cust-1',
+          businessId: 'biz-1',
+          signalType: 'link',
+          metadata: { source: 'business_game_link', gameId: 'game-1' },
+        },
+      });
+    });
+
     it('does not enforce a daily limit when the weekly allowance remains', async () => {
       mockPrisma.game.findFirst.mockResolvedValue({ id: 'game-1', name: 'Ball Drop', type: 'BallDrop' });
       mockPrisma.gameConfig.findFirst.mockResolvedValue({

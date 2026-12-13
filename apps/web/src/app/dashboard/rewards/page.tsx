@@ -48,15 +48,6 @@ const rewardTypeConfig: Record<string, { bg: string; text: string; icon: any; to
   'Points':         { bg: 'bg-violet-50',  text: 'text-violet-600', icon: Zap, tooltip: 'Loyalty points added to customer accounts.' },
 };
 
-/* Frontend display labels mapped to backend enum values */
-const rewardTypeOptions = [
-  { label: 'Discount', value: 'Discount' },
-  { label: 'Coupon / Voucher', value: 'Voucher' },
-  { label: 'Free Product / Service', value: 'FreeProduct' },
-  { label: 'Gift Card / Cashback', value: 'Cashback' },
-  { label: 'Loyalty Points', value: 'Points' },
-];
-
 const isHttpUrl = (value: string) => {
   try {
     const url = new URL(value);
@@ -109,11 +100,8 @@ export default function RewardsAssetsPage() {
   // Form State
   const [formData, setFormData] = useState({
     name: '',
-    type: 'Discount',
     value: '',
-    totalStock: '',
     description: '',
-    couponCode: '',
     affiliateLink: '',
     ctaLabel: '',
     imageUrl: '',
@@ -165,11 +153,8 @@ export default function RewardsAssetsPage() {
   const resetForm = () => {
     setFormData({
       name: '',
-      type: 'Discount',
       value: '',
-      totalStock: '',
       description: '',
-      couponCode: '',
       affiliateLink: '',
       ctaLabel: '',
       imageUrl: '',
@@ -194,8 +179,6 @@ export default function RewardsAssetsPage() {
     if (formData.imageUrl.trim() && !isHttpUrl(formData.imageUrl.trim())) {
       errors.imageUrl = 'Enter a valid http or https image URL.';
     }
-    const stock = parseInt(formData.totalStock);
-    if (isNaN(stock) || stock < 0) errors.totalStock = 'Must be a valid number (0 or more).';
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -394,14 +377,11 @@ export default function RewardsAssetsPage() {
     createReward.mutate(
       {
         name: formData.name.trim(),
-        type: formData.type,
+        type: 'Discount',
         value: formData.value || '0',
-        totalStock: parseInt(formData.totalStock) || 0,
+        totalStock: 1,
         description: formData.description.trim() || undefined,
         ...(imageUrl ? { imageUrl } : {}),
-        ...(formData.type === 'Voucher' && formData.couponCode.trim()
-          ? { couponCode: formData.couponCode.trim() }
-          : {}),
         ...(formData.affiliateLink.trim() ? { affiliateLink: formData.affiliateLink.trim() } : {}),
         ...(formData.ctaLabel.trim() ? { ctaLabel: formData.ctaLabel.trim() } : {}),
       },
@@ -737,96 +717,8 @@ export default function RewardsAssetsPage() {
                   {fieldErrors.name && <p className="text-[11px] text-red-500 mt-1">{fieldErrors.name}</p>}
                 </div>
 
-                {/* Reward Type */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                    Category *
-                    <Tooltip text="The reward category determines how it's displayed and distributed." />
-                  </label>
-                  <select 
-                    value={formData.type}
-                    onChange={e => setFormData({...formData, type: e.target.value})}
-                    className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all appearance-none cursor-pointer"
-                  >
-                    {rewardTypeOptions.map(opt => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {formData.type === 'Voucher' && (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                      Coupon Code
-                      <Tooltip text="The coupon code customers can use when claiming this reward." />
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. SAVE20"
-                      value={formData.couponCode}
-                      onChange={e => setFormData({ ...formData, couponCode: e.target.value })}
-                      className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all"
-                    />
-                  </div>
-                )}
-
-                {/* Value / Amount */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                    Value (£)
-                    <Tooltip text="The monetary value of this reward (e.g. 10 for £10 discount)." />
-                  </label>
-                  <input 
-                    type="number" 
-                    step="0.01"
-                    min="0"
-                    placeholder="e.g. 10.00"
-                    value={formData.value}
-                    onChange={e => { setFormData({...formData, value: e.target.value}); setFieldErrors(prev => ({...prev, value: ''})); }}
-                    className={`w-full bg-[#fcfcfb] border rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 transition-all ${
-                      fieldErrors.value ? 'border-red-300 focus:ring-red-200 focus:border-red-400' : 'border-[#eee] focus:ring-[#f97316]/20 focus:border-[#f97316]'
-                    }`}
-                  />
-                  {fieldErrors.value && <p className="text-[11px] text-red-500 mt-1">{fieldErrors.value}</p>}
-                </div>
-
-                {/* Total Stock */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                    Total Stock *
-                    <Tooltip text="How many of this reward are available to be won?" />
-                  </label>
-                  <input 
-                    type="number" 
-                    min="0"
-                    placeholder="e.g. 100"
-                    value={formData.totalStock}
-                    onChange={e => { setFormData({...formData, totalStock: e.target.value}); setFieldErrors(prev => ({...prev, totalStock: ''})); }}
-                    className={`w-full bg-[#fcfcfb] border rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 transition-all ${
-                      fieldErrors.totalStock ? 'border-red-300 focus:ring-red-200 focus:border-red-400' : 'border-[#eee] focus:ring-[#f97316]/20 focus:border-[#f97316]'
-                    }`}
-                  />
-                  {fieldErrors.totalStock && <p className="text-[11px] text-red-500 mt-1">{fieldErrors.totalStock}</p>}
-                </div>
-
-                {/* Description */}
-                <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                    Description
-                    <Tooltip text="Briefly describe the reward and any terms." />
-                  </label>
-                  <textarea 
-                    rows={3}
-                    placeholder="Describe your reward asset..."
-                    value={formData.description}
-                    onChange={e => setFormData({...formData, description: e.target.value})}
-                    className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all resize-none"
-                  />
-                </div>
-
                 {/* Reward Image */}
                 <div className="md:col-span-2 space-y-3">
-                  {/* Tabs */}
                   <div className="flex items-center gap-1 rounded-xl bg-[#f5f5f3] p-1 w-full sm:w-auto sm:max-w-xs">
                     <button
                       type="button"
@@ -925,7 +817,43 @@ export default function RewardsAssetsPage() {
                   )}
                 </div>
 
-                {/* Link / Call to action — available for every category */}
+                {/* Value / Amount */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
+                    Value (£)
+                    <Tooltip text="The monetary value of this reward (e.g. 10 for £10 discount)." />
+                  </label>
+                  <input 
+                    type="number" 
+                    step="0.01"
+                    min="0"
+                    placeholder="e.g. 10.00"
+                    value={formData.value}
+                    onChange={e => { setFormData({...formData, value: e.target.value}); setFieldErrors(prev => ({...prev, value: ''})); }}
+                    className={`w-full bg-[#fcfcfb] border rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 transition-all ${
+                      fieldErrors.value ? 'border-red-300 focus:ring-red-200 focus:border-red-400' : 'border-[#eee] focus:ring-[#f97316]/20 focus:border-[#f97316]'
+                    }`}
+                  />
+                  {fieldErrors.value && <p className="text-[11px] text-red-500 mt-1">{fieldErrors.value}</p>}
+                </div>
+
+                {/* CTA Button Text */}
+                <div className="md:col-span-2 space-y-1.5">
+                  <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
+                    Button Text
+                    <Tooltip text="The label shown on the call to action button customers click to follow the link." />
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Claim Now, Shop this offer"
+                    value={formData.ctaLabel}
+                    onChange={e => setFormData({ ...formData, ctaLabel: e.target.value })}
+                    maxLength={40}
+                    className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all"
+                  />
+                </div>
+
+                {/* Link / Call to action */}
                 <div className="md:col-span-2 space-y-1.5">
                   <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
                     Link
@@ -958,19 +886,18 @@ export default function RewardsAssetsPage() {
                   {fieldErrors.affiliateLink && <p className="text-[11px] text-red-500 mt-1">{fieldErrors.affiliateLink}</p>}
                 </div>
 
-                {/* CTA Button Text */}
+                {/* Description */}
                 <div className="md:col-span-2 space-y-1.5">
                   <label className="text-[11px] font-bold text-[#666] uppercase tracking-wider flex items-center">
-                    Button Text
-                    <Tooltip text="The label shown on the call to action button customers click to follow the link." />
+                    Description
+                    <Tooltip text="Briefly describe the reward and any terms." />
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Claim Now, Shop this offer"
-                    value={formData.ctaLabel}
-                    onChange={e => setFormData({ ...formData, ctaLabel: e.target.value })}
-                    maxLength={40}
-                    className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all"
+                  <textarea
+                    rows={3}
+                    placeholder="Describe your reward asset..."
+                    value={formData.description}
+                    onChange={e => setFormData({ ...formData, description: e.target.value })}
+                    className="w-full bg-[#fcfcfb] border border-[#eee] rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#f97316]/20 focus:border-[#f97316] transition-all resize-none"
                   />
                 </div>
               </div>

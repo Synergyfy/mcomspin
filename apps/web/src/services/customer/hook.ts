@@ -116,6 +116,17 @@ export function useGameEligibility(
   });
 }
 
+export function useRecordBusinessGameLinkInteraction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ gameId, businessId }: { gameId: string; businessId: string }) =>
+      api.post('/customer/games/business-link-interaction', { gameId, businessId }).then((r) => r.data.data ?? r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customerKeys.games.eligibility });
+    },
+  });
+}
+
 export function usePlayGame() {
   const queryClient = useQueryClient();
   return useMutation({

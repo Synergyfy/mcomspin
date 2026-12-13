@@ -5,7 +5,16 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useMutation } from '@tanstack/react-query';
 import api from '@/services/api';
 import { usePublicGames, type PublicGameSummary } from '@/services/public';
-import { useCustomerDashboard, useCustomerCampaigns, useClaimReward, useRedeemReward, usePlayGame, useDropBall, useGameEligibility } from '@/services/customer';
+import {
+  useCustomerDashboard,
+  useCustomerCampaigns,
+  useClaimReward,
+  useRedeemReward,
+  usePlayGame,
+  useDropBall,
+  useGameEligibility,
+  useRecordBusinessGameLinkInteraction,
+} from '@/services/customer';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   beginPlinkoDrop,
@@ -785,6 +794,7 @@ function ArcadeGamesPageContent() {
   const activeGamesQuery = usePublicGames();
   const claimMutation = useClaimReward();
   const redeemMutation = useRedeemReward();
+  const recordBusinessGameLink = useRecordBusinessGameLinkInteraction();
   const playGame = usePlayGame();
   const { mutate: startGameMutation } = playGame;
   const dropBall = useDropBall();
@@ -796,6 +806,7 @@ function ArcadeGamesPageContent() {
   );
   const activeGames = activeGamesQuery.data ?? [];
   const publicGameSlug = searchParams.get('game');
+  const publicGameBusinessId = searchParams.get('businessId');
 
   const [activeGame, setActiveGame] = useState<Campaign | null>(null);
   const [selectedIntroGame, setSelectedIntroGame] = useState<Campaign | null>(null);
@@ -887,6 +898,18 @@ function ArcadeGamesPageContent() {
       setEligibilityError('Game play limit reached');
       return;
     }
+    if (activeGame.ledBy === 'Business' && activeGame.gameId) {
+      setEligibilityError(null);
+      recordBusinessGameLink.mutate(
+        { gameId: activeGame.gameId, businessId: selectedBusinessId },
+        {
+          onSuccess: () => handleSelectGame(activeGame, selectedBusinessId),
+          onError: (error: unknown) =>
+            setEligibilityError(getGameRequestErrorMessage(error, 'Could not verify this business game link.')),
+        },
+      );
+      return;
+    }
     handleSelectGame(activeGame, selectedBusinessId || undefined);
   };
 
@@ -933,14 +956,18 @@ function ArcadeGamesPageContent() {
 
     startedPublicGameSlug.current = publicGameSlug;
     setActiveGame(game);
-    setSelectedBusinessId(publicGame.businesses.length === 1 ? publicGame.businesses[0].id : '');
+    const requestedBusiness = publicGame.businesses.find(({ id }) => id === publicGameBusinessId);
+    setSelectedBusinessId(
+      requestedBusiness?.id ??
+      (publicGame.businesses.length === 1 ? publicGame.businesses[0].id : ''),
+    );
     setPhysicsConfig(DEFAULT_GAME_PHYSICS);
     setEligibilityError(null);
     setDropError(null);
     setDropOutcome(null);
     setDropTargetIndex(null);
     setCurrentSessionId(null);
-  }, [publicGameSlug, activeGamesQuery.data]);
+  }, [publicGameSlug, publicGameBusinessId, activeGamesQuery.data]);
 
 
 
@@ -1193,7 +1220,9 @@ function ArcadeGamesPageContent() {
   if (publicGameSlug && (activeGamesQuery.isError || !activeGames.some((game) => game.slug === publicGameSlug))) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-        <p role="alert" className="text-sm font-bold text-stone-600">This game is unavailable or has ended.</p>
+        <p role="alert" className="max-w-md text-sm font-bold text-stone-600">
+          This game is unavailable. It may be inactive, outside its active dates, or the business has not activated participation yet.
+        </p>
         <button type="button" onClick={() => router.replace('/customer/active-games')} className="rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white">
           Back to Active Games
         </button>
@@ -1428,10 +1457,12 @@ function ArcadeGamesPageContent() {
           <button
             type="button"
             onClick={startActiveGame}
-            disabled={!selectedBusinessId || playGame.isPending || activeGameEligibility.isLoading || activeGameEligibility.data?.eligible === false}
+            disabled={!selectedBusinessId || playGame.isPending || recordBusinessGameLink.isPending || activeGameEligibility.isLoading || activeGameEligibility.data?.eligible === false}
             className="rounded-xl bg-orange-500 px-5 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {playGame.isPending
+            {recordBusinessGameLink.isPending
+              ? 'Verifying business…'
+              : playGame.isPending
               ? 'Starting…'
               : activeGameEligibility.data?.eligible === false
                 ? 'Weekly limit reached'

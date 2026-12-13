@@ -7,6 +7,7 @@ export {
   useCustomerCampaign,
   useDiscover,
   useGameEligibility,
+  useRecordBusinessGameLinkInteraction,
   usePlayGame,
   useDropBall,
   useTrackGameCtaClick,

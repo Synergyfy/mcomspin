@@ -314,7 +314,6 @@ export class PublicService {
         status: 'Active',
         isActive: true,
         deletedAt: null,
-        ledBy: { not: 'Business' },
         AND: [
           { OR: [{ startAt: null }, { startAt: { lte: now } }] },
           { OR: [{ endAt: null }, { endAt: { gte: now } }] },
@@ -354,7 +353,8 @@ export class PublicService {
 
     return games.flatMap((game) => {
       const eligibleParticipations = game.ledBy === 'Business'
-        ? game.businessParticipations.filter(({ business }) =>
+        ? game.businessParticipations.filter(({ businessId, business }) =>
+            (game.businessTargetScope !== 'Specific' || businessId === game.targetBusinessId) &&
             this.hasEligibleBusinessLocation(this.getBusinessCities(business), game.locationRule),
           )
         : [];

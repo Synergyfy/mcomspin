@@ -246,7 +246,7 @@ export function stepPlinkoPhysics(
   for (let index = 0; index < state.pegs.length; index++) {
     const peg = state.pegs[index];
     peg.flash = Math.max(0, peg.flash - dt * 5);
-    if (ball.phase === 'falling' && ball.pegHits > 0) continue;
+    if (ball.phase === 'falling' && peg.isRail) continue;
     const dx = ball.x - peg.x;
     const dy = ball.y - peg.y;
     const minDistance = ball.radius + peg.radius;

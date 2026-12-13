@@ -34,7 +34,7 @@ describe('PublicService game preview', () => {
     expect(result.businesses.map(({ id }) => id)).toEqual(['business-1']);
   });
 
-  it('lists active playable non-business games only', async () => {
+  it('lists active platform games without exposing reward settings', async () => {
     const game = (overrides: Record<string, unknown> = {}) => ({
       id: 'game-1',
       slug: 'platform-game',
@@ -63,13 +63,58 @@ describe('PublicService game preview', () => {
 
     expect(prisma.game.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ ledBy: { not: 'Business' } }),
+        where: expect.not.objectContaining({ ledBy: expect.anything() }),
       }),
     );
     expect(result.map(({ slug }) => slug)).toEqual(['platform-game']);
     expect(result[0].boxes).toEqual([{ id: 'box-1', order: 0, label: 'Box 1' }]);
     expect(JSON.stringify(result)).not.toContain('weight');
     expect(JSON.stringify(result)).not.toContain('rewardId');
+  });
+
+  it('lists active Business-led games for their participating eligible businesses', async () => {
+    const businessGame = {
+      id: 'business-game-1',
+      slug: 'business-game',
+      name: 'Business Game',
+      description: null,
+      type: 'BallDrop',
+      ledBy: 'Business',
+      businessTargetScope: 'Specific',
+      targetBusinessId: 'business-1',
+      imageUrl: null,
+      visualConfig: {},
+      locationRule: null,
+      boxes: [{ id: 'box-1', order: 0 }],
+      configs: [],
+      businessParticipations: [
+        {
+          businessId: 'business-1',
+          business: { id: 'business-1', name: 'Target Business', businessLocations: [], locations: [] },
+        },
+        {
+          businessId: 'business-2',
+          business: { id: 'business-2', name: 'Other Business', businessLocations: [], locations: [] },
+        },
+      ],
+    };
+    const prisma = {
+      game: { findMany: jest.fn().mockResolvedValue([businessGame]) },
+    } as any;
+    const service = new PublicService(prisma);
+
+    const result = await service.getActiveGames();
+
+    expect(prisma.game.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.not.objectContaining({ ledBy: expect.anything() }),
+      }),
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].slug).toBe('business-game');
+    expect(result[0].businesses).toEqual([
+      { id: 'business-1', name: 'Target Business', cities: [] },
+    ]);
   });
 
   it('does not expose reward assignments or distribution weights to players', async () => {

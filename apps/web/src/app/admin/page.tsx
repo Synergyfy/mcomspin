@@ -29,6 +29,7 @@ import {
 } from '@/services/admin';
 
 import { GamificationControl } from './gamification-control';
+import { AdminRewardLibrary } from './reward-library';
 
 /* ─── SHARED UI COMPONENTS ─── */
 const Card = ({ children, title, isProcessing }: { children: React.ReactNode, title?: string, isProcessing?: boolean }) => (
@@ -58,9 +59,43 @@ const Badge = ({ children, variant = 'neutral' }: { children: React.ReactNode, v
   return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${styles[variant]}`}>{children}</span>;
 };
 
+const TablePagination = ({ page, pageSize, total, onPageChange }: { page: number, pageSize: number, total: number, onPageChange: (page: number) => void }) => {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (total === 0) return null;
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, total);
+  return (
+    <div className="flex items-center justify-between gap-3 pt-4 text-[11px] text-stone-500">
+      <span>Showing {start}–{end} of {total}</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page <= 1}
+          className="rounded-lg border border-stone-200 px-2.5 py-1.5 font-bold disabled:opacity-40"
+        >
+          Previous
+        </button>
+        <span>{page} / {totalPages}</span>
+        <button
+          type="button"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page >= totalPages}
+          className="rounded-lg border border-stone-200 px-2.5 py-1.5 font-bold disabled:opacity-40"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+};
+
 /* ─── BUSINESS MANAGEMENT COMPONENT ─── */
 const BusinessManagement = () => {
   const [subTab, setSubTab] = useState('pending');
+  const [pendingPage, setPendingPage] = useState(1);
+  const [activePage, setActivePage] = useState(1);
+  const PAGE_SIZE = 5;
   
   const businessesQuery = useAdminBusinesses();
   const gamesQuery = useAdminGames();
@@ -103,6 +138,14 @@ const BusinessManagement = () => {
   const activeBiz = React.useMemo(() => {
     return bizList.filter((b: any) => b.isActive);
   }, [bizList]);
+
+  const pendingTotalPages = Math.max(1, Math.ceil(pendingBiz.length / PAGE_SIZE));
+  const safePendingPage = Math.min(pendingPage, pendingTotalPages);
+  const pagedPendingBiz = pendingBiz.slice((safePendingPage - 1) * PAGE_SIZE, safePendingPage * PAGE_SIZE);
+
+  const activeTotalPages = Math.max(1, Math.ceil(activeBiz.length / PAGE_SIZE));
+  const safeActivePage = Math.min(activePage, activeTotalPages);
+  const pagedActiveBiz = activeBiz.slice((safeActivePage - 1) * PAGE_SIZE, safeActivePage * PAGE_SIZE);
 
   const businessTabs = [
     { id: 'pending', label: 'Inactive Businesses' },
@@ -150,7 +193,7 @@ const BusinessManagement = () => {
                 <tbody className="text-xs font-medium text-stone-800">
                   {businessesQuery.isError ? (
                     <tr><td colSpan={5} className="text-center text-red-600 py-8 text-[13px]">Could not load businesses.</td></tr>
-                  ) : pendingBiz.length > 0 ? pendingBiz.map((biz: any, i: number) => (
+                  ) : pendingBiz.length > 0 ? pagedPendingBiz.map((biz: any, i: number) => (
                     <tr key={biz.id || i} className="border-b border-stone-50 hover:bg-stone-50 transition-colors">
                       <td className="py-4 font-bold">{biz.name}</td>
                       <td className="py-4">{biz.industry ?? biz.businessType ?? 'Not provided'}</td>
@@ -165,6 +208,7 @@ const BusinessManagement = () => {
                   )}
                 </tbody>
               </table>
+              <TablePagination page={safePendingPage} pageSize={PAGE_SIZE} total={pendingBiz.length} onPageChange={setPendingPage} />
             </Card>
           )}
 
@@ -183,7 +227,7 @@ const BusinessManagement = () => {
                 <tbody className="text-xs font-medium text-stone-800">
                   {businessesQuery.isError ? (
                     <tr><td colSpan={5} className="text-center text-red-600 py-8 text-[13px]">Could not load businesses.</td></tr>
-                  ) : activeBiz.length > 0 ? activeBiz.map((biz: any, i: number) => {
+                  ) : activeBiz.length > 0 ? pagedActiveBiz.map((biz: any, i: number) => {
                     return (
                     <tr key={biz.id || i} className="border-b border-stone-50 hover:bg-stone-50">
                       <td className="py-4">
@@ -207,6 +251,7 @@ const BusinessManagement = () => {
                     )}
                 </tbody>
               </table>
+              <TablePagination page={safeActivePage} pageSize={PAGE_SIZE} total={activeBiz.length} onPageChange={setActivePage} />
             </Card>
           )}
 
@@ -734,6 +779,7 @@ export default function AdminDashboard() {
   const menuItems = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
     { id: 'gamification', label: 'Gamification Control', icon: Compass },
+    { id: 'rewards', label: 'Reward Library', icon: Gift },
     { id: 'business', label: 'Business Management', icon: Building2 },
     { id: 'consumers', label: 'Consumer Monitoring', icon: Users },
     { id: 'analytics', label: 'Analytics & Reporting', icon: TrendingUp },
@@ -835,6 +881,7 @@ export default function AdminDashboard() {
                 </div>
               )}
               {activeTab === 'gamification' && <GamificationControl />}
+              {activeTab === 'rewards' && <AdminRewardLibrary />}
               {activeTab === 'business' && <BusinessManagement />}
               {activeTab === 'consumers' && <ConsumerMonitoring />}
               {activeTab === 'analytics' && <AnalyticsReporting />}
