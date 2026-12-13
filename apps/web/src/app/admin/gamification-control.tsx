@@ -42,6 +42,7 @@ import {
   GameScheduleFields,
   GameVisualSettings,
   GameWizard as GameWizardPage,
+  normalizeCentralCities,
 } from './games/game-wizard';
 import { ImageSourceField } from '@/components/image-source-field';
 
@@ -148,7 +149,7 @@ export const GamificationControl = () => {
   const games = normalizeList(gamesQuery.data);
   const rewards = normalizeList(rewardsQuery.data);
   const businesses = normalizeList(businessesQuery.data);
-  const cities = normalizeList(citiesQuery.data);
+  const cities = normalizeCentralCities(citiesQuery.data);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -632,7 +633,7 @@ function GameWizard({
   editingGame: any;
   rewards: any[];
   businesses: any[];
-  cities: any[];
+  cities: string[];
   citiesLoading: boolean;
   citiesError: boolean;
   isSaving: boolean;
@@ -737,6 +738,7 @@ function GameWizard({
   };
 
   const totalWeight = form.boxes.reduce((sum, box) => sum + (Number(box.weight) || 0), 0);
+  const hasSpecificBusiness = form.businessTargetScope === 'Specific' && Boolean(form.targetBusinessId);
   const visibleStepIndices = form.ledBy === 'Business'
     ? [0, 1, 2, 4]
     : [0, 3, 1, 2, 4];
@@ -746,7 +748,6 @@ function GameWizard({
   const [newReward, setNewReward] = useState({
     name: '',
     description: '',
-    type: 'Discount',
     value: '0',
     imageUrl: '',
     actionUrl: '',
@@ -807,7 +808,7 @@ function GameWizard({
       boxes: form.boxes.map((box) => {
         const rewardSource = form.ledBy === 'Platform' ? 'Admin' : box.rewardSource;
         const businessId =
-          form.businessTargetScope === 'Specific' ? form.targetBusinessId : box.businessId;
+          form.businessTargetScope === 'Specific' ? form.targetBusinessId : undefined;
         return {
           order: box.order,
           label: box.label || `Box ${box.order + 1}`,
@@ -833,7 +834,7 @@ function GameWizard({
       {
         name: newReward.name.trim(),
         description: newReward.description || undefined,
-        type: newReward.type,
+        type: 'Discount',
         value: newReward.value,
         imageUrl: newReward.imageUrl || undefined,
         affiliateLink: newReward.actionUrl || undefined,
@@ -846,7 +847,6 @@ function GameWizard({
           setNewReward({
             name: '',
             description: '',
-            type: 'Discount',
             value: '0',
             imageUrl: '',
             actionUrl: '',
@@ -943,7 +943,9 @@ function GameWizard({
                 <Field label="Game type">
                   <select value={form.type} onChange={(event) => update({ type: event.target.value })} className={inputClass}>
                     {GAME_TYPES.map((type) => (
-                      <option key={type} value={type}>{type}</option>
+                      <option key={type} value={type} disabled={type !== 'BallDrop'}>
+                        {type === 'BallDrop' ? type : `${type} (Coming soon)`}
+                      </option>
                     ))}
                   </select>
                 </Field>
@@ -1177,21 +1179,14 @@ function GameWizard({
                         Create reward
                       </button>
                       </>
+                    ) : hasSpecificBusiness ? (
+                      <p className="rounded-xl bg-stone-50 px-3 py-2 text-[11px] font-semibold text-stone-600">
+                        Reward supplied by {form.targetBusinessName || 'the selected business'}.
+                      </p>
                     ) : (
-                      form.businessTargetScope !== 'Specific' && (
-                        <select
-                          value={box.businessId}
-                          onChange={(event) => updateBox(box.order, { businessId: event.target.value })}
-                          className={inputClass}
-                        >
-                          <option value="">Business to be assigned / self-serve</option>
-                          {businesses.map((business: any) => (
-                            <option key={business.id} value={business.id}>
-                              {business.name}
-                            </option>
-                          ))}
-                        </select>
-                      )
+                      <p className="rounded-xl bg-stone-50 px-3 py-2 text-[11px] font-semibold text-stone-600">
+                        Business
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1247,8 +1242,7 @@ function GameWizard({
                     <p className="text-xs font-bold text-stone-400">No cities returned by Central Hub.</p>
                   ) : (
                     <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-stone-100 p-3">
-                      {cities.map((city: any) => {
-                        const name = typeof city === 'string' ? city : city.name;
+                      {cities.map((name) => {
                         const selected = form.cities.includes(name);
                         return (
                           <button
@@ -1346,22 +1340,20 @@ function GameWizard({
                 <Field label="Reward title">
                   <input value={newReward.name} onChange={(event) => setNewReward({ ...newReward, name: event.target.value })} className={inputClass} />
                 </Field>
-                <Field label="Reward type">
-                  <select value={newReward.type} onChange={(event) => setNewReward({ ...newReward, type: event.target.value })} className={inputClass}>
-                    {['Discount', 'Voucher', 'FreeProduct', 'Cashback', 'Points'].map((type) => <option key={type}>{type}</option>)}
-                  </select>
-                </Field>
+                <div className="sm:col-span-2">
+                  <ImageSourceField
+                    label="Reward image"
+                    value={newReward.imageUrl}
+                    onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+                    enableCrop
+                  />
+                </div>
                 <Field label="Value">
                   <input type="number" min="0" step="0.01" value={newReward.value} onChange={(event) => setNewReward({ ...newReward, value: event.target.value })} className={inputClass} />
                 </Field>
                 <Field label="CTA label">
                   <input value={newReward.ctaLabel} onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })} placeholder="Get Now, Visit Now…" className={inputClass} />
                 </Field>
-                <ImageSourceField
-                  label="Reward image"
-                  value={newReward.imageUrl}
-                  onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
-                />
                 <Field label="Redemption/action link">
                   <input type="url" value={newReward.actionUrl} onChange={(event) => setNewReward({ ...newReward, actionUrl: event.target.value })} className={inputClass} />
                 </Field>

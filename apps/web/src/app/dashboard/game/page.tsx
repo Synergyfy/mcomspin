@@ -27,17 +27,15 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
   const createReward = useCreateBusinessReward();
   const updateParticipation = useUpdateBusinessGameParticipation();
   const businessBoxes = game.boxes.filter((box: any) => box.rewardSource === 'Business');
+  const participationIsActive = game.participation.status === 'Active';
   const [selectedRewards, setSelectedRewards] = useState<Record<string, string>>({});
   const [createdRewards, setCreatedRewards] = useState<any[]>([]);
   const [createRewardBoxId, setCreateRewardBoxId] = useState<string | null>(null);
   const [createRewardError, setCreateRewardError] = useState('');
   const [newReward, setNewReward] = useState({
     name: '',
-    type: 'Discount',
     value: '0',
-    totalStock: '1',
     description: '',
-    couponCode: '',
     affiliateLink: '',
     ctaLabel: 'Claim Now',
     imageUrl: '',
@@ -94,13 +92,10 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
     createReward.mutate(
       {
         name: newReward.name.trim(),
-        type: newReward.type,
+        type: 'Discount',
         value: newReward.value || '0',
-        totalStock: Number(newReward.totalStock) || 0,
+        totalStock: 1,
         description: newReward.description.trim() || undefined,
-        ...(newReward.type === 'Voucher' && newReward.couponCode.trim()
-          ? { couponCode: newReward.couponCode.trim() }
-          : {}),
         ...(newReward.affiliateLink.trim() ? { affiliateLink: newReward.affiliateLink.trim() } : {}),
         ...(newReward.ctaLabel.trim() ? { ctaLabel: newReward.ctaLabel.trim() } : {}),
         ...(newReward.imageUrl.trim() ? { imageUrl: newReward.imageUrl.trim() } : {}),
@@ -114,11 +109,8 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           setCreateRewardBoxId(null);
           setNewReward({
             name: '',
-            type: 'Discount',
             value: '0',
-            totalStock: '1',
             description: '',
-            couponCode: '',
             affiliateLink: '',
             ctaLabel: 'Claim Now',
             imageUrl: '',
@@ -253,21 +245,29 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
-        <button
-          onClick={copyLink}
-          className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-stone-300"
-        >
-          Copy game link
-        </button>
-        <a
-          href={playUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-stone-300"
-        >
-          <ExternalLink size={13} /> Preview
-        </a>
-        {game.participation.status === 'Active' ? (
+        {participationIsActive ? (
+          <>
+            <button
+              onClick={copyLink}
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-stone-300"
+            >
+              Copy game link
+            </button>
+            <a
+              href={playUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-stone-300"
+            >
+              <ExternalLink size={13} /> Preview
+            </a>
+          </>
+        ) : (
+          <p role="status" className="text-xs font-semibold text-amber-700">
+            Activate participation before sharing this game link. Assign an active reward to a business box, save, then activate participation.
+          </p>
+        )}
+        {participationIsActive ? (
           <button
             onClick={() => activate('Inactive')}
             disabled={updateParticipation.isPending}
@@ -334,18 +334,14 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
                   className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
                 />
               </label>
-              <label className="space-y-1 text-xs font-bold text-stone-600">
-                Reward type
-                <select
-                  value={newReward.type}
-                  onChange={(event) => setNewReward({ ...newReward, type: event.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-800"
-                >
-                  {['Discount', 'Voucher', 'FreeProduct', 'Cashback', 'Points'].map((type) => (
-                    <option key={type} value={type}>{type}</option>
-                  ))}
-                </select>
-              </label>
+              <div className="sm:col-span-2">
+                <ImageSourceField
+                  label="Reward image"
+                  value={newReward.imageUrl}
+                  onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
+                  enableCrop
+                />
+              </div>
               <label className="space-y-1 text-xs font-bold text-stone-600">
                 Value
                 <input
@@ -358,26 +354,13 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
                 />
               </label>
               <label className="space-y-1 text-xs font-bold text-stone-600">
-                Stock quantity
+                CTA label
                 <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={newReward.totalStock}
-                  onChange={(event) => setNewReward({ ...newReward, totalStock: event.target.value })}
+                  value={newReward.ctaLabel}
+                  onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })}
                   className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
                 />
               </label>
-              {newReward.type === 'Voucher' && (
-                <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
-                  Coupon code
-                  <input
-                    value={newReward.couponCode}
-                    onChange={(event) => setNewReward({ ...newReward, couponCode: event.target.value })}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
-                  />
-                </label>
-              )}
               <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
                 Redemption/action link
                 <input
@@ -387,19 +370,6 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
                   className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
                 />
               </label>
-              <label className="space-y-1 text-xs font-bold text-stone-600">
-                CTA label
-                <input
-                  value={newReward.ctaLabel}
-                  onChange={(event) => setNewReward({ ...newReward, ctaLabel: event.target.value })}
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-800"
-                />
-              </label>
-              <ImageSourceField
-                label="Reward image"
-                value={newReward.imageUrl}
-                onChange={(imageUrl) => setNewReward((current) => ({ ...current, imageUrl }))}
-              />
               <label className="space-y-1 text-xs font-bold text-stone-600 sm:col-span-2">
                 Description
                 <textarea

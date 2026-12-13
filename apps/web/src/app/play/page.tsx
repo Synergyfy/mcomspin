@@ -88,9 +88,12 @@ function CampaignPlayPage() {
   const search = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const playCode = search?.get('code') || undefined;
   const [gameSlug, setGameSlug] = useState('');
+  const [gameBusinessId, setGameBusinessId] = useState('');
   const [isGameRouteResolved, setIsGameRouteResolved] = useState(false);
   useEffect(() => {
-    setGameSlug(new URLSearchParams(window.location.search).get('game') ?? '');
+    const params = new URLSearchParams(window.location.search);
+    setGameSlug(params.get('game') ?? '');
+    setGameBusinessId(params.get('businessId') ?? '');
     setIsGameRouteResolved(true);
   }, []);
   useEffect(() => {
@@ -230,7 +233,7 @@ function CampaignPlayPage() {
   }
 
   if (gameSlug) {
-    return <GamePlayPage slug={gameSlug} />;
+    return <GamePlayPage slug={gameSlug} businessId={gameBusinessId} />;
   }
 
   if (!campaign) {
@@ -259,11 +262,13 @@ function CampaignPlayPage() {
     );
   }
 
-  function GamePlayPage({ slug }: { slug: string }) {
+  function GamePlayPage({ slug, businessId }: { slug: string; businessId: string }) {
     const router = useRouter();
     useEffect(() => {
-      router.replace(`/customer/active-games?game=${encodeURIComponent(slug)}`);
-    }, [router, slug]);
+      const params = new URLSearchParams({ game: slug });
+      if (businessId) params.set('businessId', businessId);
+      router.replace(`/customer/active-games?${params.toString()}`);
+    }, [router, slug, businessId]);
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-950 text-white">

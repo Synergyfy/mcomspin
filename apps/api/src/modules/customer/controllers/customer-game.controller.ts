@@ -27,6 +27,16 @@ export class CustomerGameController {
     return this.customerGameService.checkEligibility(customerId, gameId, businessId);
   }
 
+  @Post('business-link-interaction')
+  @ApiOperation({ summary: 'Record a customer opening a Business game link' })
+  recordBusinessGameLinkInteraction(
+    @CurrentUser('id') customerId: string,
+    @Body('gameId') gameId: string,
+    @Body('businessId') businessId: string,
+  ) {
+    return this.customerGameService.recordBusinessGameLinkInteraction(customerId, gameId, businessId);
+  }
+
   @Post('play')
   @ApiOperation({ summary: 'Initiate a new game session' })
   startGame(@CurrentUser('id') customerId: string, @Body() dto: CustomerGameStartDto) {

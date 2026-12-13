@@ -66,6 +66,50 @@ export class CustomerGameService {
     };
   }
 
+  async recordBusinessGameLinkInteraction(customerId: string, gameId: string, businessId: string) {
+    const now = new Date();
+    const game = await this.prisma.game.findFirst({
+      where: {
+        id: gameId,
+        ledBy: 'Business',
+        isActive: true,
+        status: 'Active',
+        deletedAt: null,
+        AND: [
+          { OR: [{ startAt: null }, { startAt: { lte: now } }] },
+          { OR: [{ endAt: null }, { endAt: { gte: now } }] },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!game) throw new NotFoundException('No active game found');
+
+    const business = await this.prisma.business.findFirst({
+      where: { id: businessId, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+
+    await this.assertBusinessParticipation(gameId, businessId);
+
+    const existing = await this.prisma.interestSignal.findFirst({
+      where: { customerId, businessId, signalType: { in: ['link', 'follow', 'scan'] } },
+      select: { id: true },
+    });
+    if (!existing) {
+      await this.prisma.interestSignal.create({
+        data: {
+          customerId,
+          businessId,
+          signalType: 'link',
+          metadata: { source: 'business_game_link', gameId },
+        },
+      });
+    }
+
+    return { tracked: true };
+  }
+
   async startGame(customerId: string, dto: any) {
     let businessId = dto.businessId as string | undefined;
     if (!businessId && dto.qrCodeId) {
