@@ -5,11 +5,16 @@ import Link from 'next/link';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Gamepad2,
   Loader2,
   MapPin,
+  Pause,
+  Pencil,
+  Play,
   Plus,
+  QrCode,
   Save,
   X,
 } from 'lucide-react';
@@ -21,6 +26,153 @@ import {
   useUpdateBusinessGameParticipation,
 } from '@/services/business';
 import { ImageSourceField } from '@/components/image-source-field';
+
+function resolvePlayUrl(game: any) {
+  return typeof window === 'undefined'
+    ? game.playUrl
+    : new URL(game.playUrl, window.location.origin).toString();
+}
+
+function SummaryAction({ label, onClick, icon: Icon }: { label: string; onClick: () => void; icon: any }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+    >
+      <Icon size={13} /> {label}
+    </button>
+  );
+}
+
+function BusinessGameSummaryCard({
+  game,
+  onEdit,
+  onCopy,
+  onQr,
+  onToggleParticipation,
+  busy,
+}: {
+  game: any;
+  onEdit: () => void;
+  onCopy: () => void;
+  onQr: () => void;
+  onToggleParticipation: () => void;
+  busy: boolean;
+}) {
+  const businessBoxes = (game.boxes ?? []).filter((box: any) => box.rewardSource === 'Business');
+  const assignedCount = businessBoxes.filter((box: any) => box.rewardId).length;
+  const isActive = game.participation?.status === 'Active';
+  const playUrl = resolvePlayUrl(game);
+
+  return (
+    <article className="flex flex-col rounded-[28px] border border-stone-100 bg-white p-6 shadow-sm transition-all hover:border-orange-200 hover:shadow-lg">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-500">
+            <Gamepad2 size={20} />
+          </div>
+          <div>
+            <h3 className="text-base font-black leading-tight text-stone-900">{game.name}</h3>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+              {game.type} · {game.fallMode} fall
+            </p>
+          </div>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-[9px] font-black uppercase tracking-wider ${
+          isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+        }`}>
+          {isActive ? 'Active' : 'Pending'}
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-stone-50 p-3 text-center">
+        <div>
+          <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Boxes</p>
+          <p className="text-sm font-black text-stone-900">{game.boxes?.length ?? 0}</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Your boxes</p>
+          <p className="text-sm font-black text-stone-900">{businessBoxes.length}</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Assigned</p>
+          <p className="text-sm font-black text-stone-900">{assignedCount}</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Plays</p>
+          <p className="text-sm font-black text-stone-900">{game._count?.sessions ?? 0}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(game.locationRule?.scope === 'Cities'
+          ? game.locationRule.cities
+          : ['All cities']
+        ).slice(0, 3).map((city: string) => (
+          <span
+            key={city}
+            className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-stone-500"
+          >
+            <MapPin size={9} />
+            {city}
+          </span>
+        ))}
+        {game.locationRule?.scope === 'Cities' && game.locationRule.cities.length > 3 && (
+          <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-stone-500">
+            +{game.locationRule.cities.length - 3} more
+          </span>
+        )}
+      </div>
+
+      <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/60 px-3 py-2">
+        <p className="truncate text-[10px] font-mono text-stone-400">{playUrl}</p>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <SummaryAction label="Copy link" onClick={onCopy} icon={Copy} />
+        <SummaryAction label="QR" onClick={onQr} icon={QrCode} />
+        <a
+          href={playUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+        >
+          <ExternalLink size={13} /> Open
+        </a>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+        >
+          <Pencil size={13} /> Edit
+        </button>
+        <div className="ml-auto">
+          {isActive ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onToggleParticipation}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+            >
+              <Pause size={12} /> Pause
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onToggleParticipation}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+            >
+              <Play size={12} /> Activate
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
 
 function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
   const saveRewards = useSaveBusinessGameRewards();
@@ -75,7 +227,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           .map((box: any) => ({ gameBoxId: box.id, rewardId: selectedRewards[box.id] })),
       },
       {
-        onSuccess: () => setMessage('Rewards saved. Assign at least one reward to activate; other boxes may stay empty.'),
+        onSuccess: () => setMessage('Rewards saved. Boxes without a reward will show empty; you can activate participation whenever you are ready.'),
         onError: (reason: any) => setError(reason?.response?.data?.message ?? 'Could not save game rewards.'),
       },
     );
@@ -221,7 +373,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           <p className="text-xs text-stone-500">
             {assignedRewardCount > 0
               ? `${assignedRewardCount} reward box${assignedRewardCount === 1 ? '' : 'es'} selected; ${emptyBoxCount} may stay empty.`
-              : 'Assign at least one active reward to activate. Other boxes may stay empty.'}
+              : 'No rewards assigned yet. Boxes without a reward will show empty; you can still activate participation.'}
             {' '}
             <Link href="/dashboard/rewards" className="font-bold text-orange-600 hover:text-orange-700">
               Manage rewards
@@ -264,7 +416,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
           </>
         ) : (
           <p role="status" className="text-xs font-semibold text-amber-700">
-            Activate participation before sharing this game link. Assign an active reward to a business box, save, then activate participation.
+            Activate participation before sharing this game link. Boxes without a reward will show empty.
           </p>
         )}
         {participationIsActive ? (
@@ -278,8 +430,8 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
         ) : (
           <button
             onClick={() => activate('Active')}
-            disabled={updateParticipation.isPending || assignedRewardCount === 0}
-            className="ml-auto rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={updateParticipation.isPending}
+            className="ml-auto rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             Activate participation
           </button>
@@ -410,19 +562,66 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
 export default function BusinessGamesPage() {
   const gamesQuery = useEligibleBusinessGames();
   const rewardsQuery = useBusinessRewards();
+  const updateParticipation = useUpdateBusinessGameParticipation();
   const games = Array.isArray(gamesQuery.data) ? gamesQuery.data : gamesQuery.data?.data ?? [];
   const rewards = Array.isArray(rewardsQuery.data) ? rewardsQuery.data : rewardsQuery.data?.data ?? [];
   const activeCount = useMemo(
-    () => games.filter((game: any) => game.participation.status === 'Active').length,
+    () => games.filter((game: any) => game.participation?.status === 'Active').length,
     [games],
   );
+  const [editingGameId, setEditingGameId] = useState<string | null>(null);
+  const [qrGame, setQrGame] = useState<any>(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [toast, setToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+
+  const editingGame = games.find((game: any) => game.id === editingGameId) ?? null;
+
+  const copyLink = async (game: any) => {
+    try {
+      await navigator.clipboard.writeText(resolvePlayUrl(game));
+      setToast({ tone: 'success', message: 'Game link copied.' });
+    } catch {
+      setToast({ tone: 'error', message: 'Could not copy the game link.' });
+    }
+  };
+
+  const openQr = async (game: any) => {
+    setQrGame(game);
+    setQrDataUrl('');
+    try {
+      const QRCode = (await import('qrcode')).default;
+      const dataUrl = await QRCode.toDataURL(resolvePlayUrl(game), { width: 320, margin: 1 });
+      setQrDataUrl(dataUrl);
+    } catch {
+      setQrDataUrl('');
+    }
+  };
+
+  const toggleParticipation = (game: any) => {
+    const next = game.participation?.status === 'Active' ? 'Inactive' : 'Active';
+    updateParticipation.mutate(
+      { gameId: game.id, status: next },
+      {
+        onSuccess: () =>
+          setToast({
+            tone: 'success',
+            message: next === 'Active' ? 'Game participation is active.' : 'Game participation is paused.',
+          }),
+        onError: (reason: any) =>
+          setToast({
+            tone: 'error',
+            message: reason?.response?.data?.message ?? 'Could not update game participation.',
+          }),
+      },
+    );
+  };
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
       <header>
         <h1 className="text-2xl font-black text-stone-900">Games & Rewards</h1>
         <p className="mt-1 text-sm text-stone-500">
-          Assign rewards to Business-supplied boxes in active games, then activate your participation so customers can play.
+          Open or edit a game, share its link or QR code, and activate your participation so customers can play.
         </p>
       </header>
 
@@ -431,9 +630,23 @@ export default function BusinessGamesPage() {
         <ol className="mt-2 grid gap-2 text-xs leading-relaxed text-blue-900 md:grid-cols-3">
           <li><span className="font-bold">1.</span> Create an active reward in your Reward Library or directly from a business-supplied box.</li>
           <li><span className="font-bold">2.</span> Choose rewards for boxes that should award a prize. Leave other business-supplied boxes empty for no-prize outcomes.</li>
-          <li><span className="font-bold">3.</span> Save and activate with at least one reward assigned. Platform reward boxes are managed by Admin.</li>
+          <li><span className="font-bold">3.</span> Activate participation whenever you are ready. Boxes without an assigned reward simply show empty. Platform reward boxes are managed by Admin.</li>
         </ol>
       </section>
+
+      {toast && (
+        <div
+          role="status"
+          className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold ${
+            toast.tone === 'error'
+              ? 'bg-red-50 text-red-700'
+              : 'bg-emerald-50 text-emerald-700'
+          }`}
+        >
+          {toast.tone === 'error' ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
+          {toast.message}
+        </div>
+      )}
 
       {gamesQuery.isError || rewardsQuery.isError ? (
         <div role="alert" className="rounded-2xl bg-red-50 p-5 text-sm font-semibold text-red-700">
@@ -454,10 +667,88 @@ export default function BusinessGamesPage() {
           <div className="rounded-2xl bg-orange-50 p-4 text-sm font-semibold text-orange-900">
             {activeCount} active participation{activeCount === 1 ? '' : 's'} · {games.length} eligible game{games.length === 1 ? '' : 's'}
           </div>
-          <div className="space-y-5">
-            {games.map((game: any) => <BusinessGameCard key={game.id} game={game} rewards={rewards} />)}
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {games.map((game: any) => (
+              <BusinessGameSummaryCard
+                key={game.id}
+                game={game}
+                busy={updateParticipation.isPending}
+                onEdit={() => setEditingGameId(game.id)}
+                onCopy={() => copyLink(game)}
+                onQr={() => openQr(game)}
+                onToggleParticipation={() => toggleParticipation(game)}
+              />
+            ))}
           </div>
         </>
+      )}
+
+      {editingGame && (
+        <div
+          className="fixed inset-0 z-[240] flex items-start justify-center overflow-y-auto bg-stone-900/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit ${editingGame.name}`}
+          onClick={() => setEditingGameId(null)}
+        >
+          <div className="my-6 w-full max-w-3xl" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setEditingGameId(null)}
+                aria-label="Close editor"
+                className="rounded-full bg-white/90 p-2 text-stone-500 hover:bg-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <BusinessGameCard game={editingGame} rewards={rewards} />
+          </div>
+        </div>
+      )}
+
+      {qrGame && (
+        <div
+          className="fixed inset-0 z-[250] flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`QR code for ${qrGame.name}`}
+          onClick={() => setQrGame(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-[28px] bg-white p-6 text-center shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-500">{qrGame.name}</p>
+            <div className="mx-auto mt-4 flex h-56 w-56 items-center justify-center rounded-2xl border border-stone-100 bg-white">
+              {qrDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={qrDataUrl} alt={`QR code for ${qrGame.name}`} className="h-52 w-52" />
+              ) : (
+                <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
+              )}
+            </div>
+            <p className="mt-4 break-all text-[10px] font-mono text-stone-400">{resolvePlayUrl(qrGame)}</p>
+            <div className="mt-5 flex gap-2">
+              {qrDataUrl && (
+                <a
+                  href={qrDataUrl}
+                  download={`${qrGame.slug || 'game'}-qr.png`}
+                  className="flex-1 rounded-xl bg-stone-900 px-4 py-3 text-[11px] font-black uppercase tracking-wider text-white hover:bg-stone-800"
+                >
+                  Download
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setQrGame(null)}
+                className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-[11px] font-black uppercase tracking-wider text-stone-600 hover:border-stone-300"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

@@ -139,7 +139,7 @@ describe('CustomerGameService', () => {
         .rejects.toThrow('This game is not available to this business');
     });
 
-    it('requires at least one active business reward to play', async () => {
+    it('allows play when the business has not assigned any rewards', async () => {
       mockPrisma.game.findFirst.mockResolvedValue({
         id: 'game-1',
         name: 'Ball Drop',
@@ -158,9 +158,11 @@ describe('CustomerGameService', () => {
         status: 'Active',
         rewards: [],
       });
+      mockPrisma.gameSession.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
 
-      await expect(service.checkEligibility('cust-1', 'game-1', 'biz-1'))
-        .rejects.toThrow('This business has not assigned an active game reward');
+      const result = await service.checkEligibility('cust-1', 'game-1', 'biz-1');
+
+      expect(result.eligible).toBe(true);
     });
 
     it('requires a business link before playing a business game', async () => {

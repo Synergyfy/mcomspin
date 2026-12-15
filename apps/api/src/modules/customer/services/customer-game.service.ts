@@ -434,17 +434,12 @@ export class CustomerGameService {
     }
 
     const rewardByBox = new Map(participation.rewards.map((assignment) => [assignment.gameBoxId, assignment.reward]));
-    let hasActiveReward = false;
     for (const box of game.boxes) {
       const reward = rewardByBox.get(box.id);
       if (!reward) continue;
       if (!reward.isActive || reward.deletedAt) {
         throw new ForbiddenException('This business has an inactive game reward assigned');
       }
-      hasActiveReward = true;
-    }
-    if (!hasActiveReward) {
-      throw new ForbiddenException('This business has not assigned an active game reward');
     }
   }
 
