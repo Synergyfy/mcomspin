@@ -53,7 +53,6 @@ type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 type Prize = {
   title: string;
   value: string;
-  type: 'coupon' | 'voucher' | 'product' | 'exclusive' | 'discount' | 'appointment';
   rarity: Rarity;
   details: string;
   image?: string;
@@ -1097,7 +1096,6 @@ function ArcadeGamesPageContent() {
       setWonPrize({
         title: res.reward.name,
         value: res.reward.value || 'Custom Value',
-        type: res.reward.type?.toLowerCase() || 'voucher',
         rarity: res.box?.rarity || 'rare',
         details: res.box?.label || res.reward.name,
         expiryDate: '30 days',

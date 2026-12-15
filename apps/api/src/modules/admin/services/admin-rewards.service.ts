@@ -7,12 +7,11 @@ import { UpdateRewardDto } from '../dto/update-reward.dto';
 export class AdminRewardsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(query: { page?: number; limit?: number; search?: string; type?: string }) {
-    const { page = 1, limit = 20, search, type } = query;
-    const where: any = { deletedAt: null };
+  async findAll(query: { page?: number; limit?: number; search?: string }) {
+    const { page = 1, limit = 20, search } = query;
+    const where: any = { deletedAt: null, createdByBusinessId: null };
 
     if (search) where.name = { contains: search, mode: 'insensitive' };
-    if (type) where.type = type;
 
     const [data, total] = await Promise.all([
       this.prisma.reward.findMany({
@@ -31,8 +30,8 @@ export class AdminRewardsService {
   }
 
   async findOne(id: string) {
-    const reward = await this.prisma.reward.findUnique({
-      where: { id },
+    const reward = await this.prisma.reward.findFirst({
+      where: { id, createdByBusinessId: null },
       include: { inventories: { include: { business: true } }, redemptions: { take: 10 } },
     });
     if (!reward) throw new NotFoundException('Reward not found');
@@ -49,7 +48,6 @@ export class AdminRewardsService {
       data: {
         name: dto.name,
         description: dto.description,
-        type: dto.type,
         value: Number(dto.value),
         currency: dto.currency,
         imageUrl: dto.imageUrl,
@@ -60,7 +58,9 @@ export class AdminRewardsService {
   }
 
   async update(id: string, dto: UpdateRewardDto) {
-    const reward = await this.prisma.reward.findUnique({ where: { id } });
+    const reward = await this.prisma.reward.findFirst({
+      where: { id, createdByBusinessId: null },
+    });
     if (!reward) throw new NotFoundException('Reward not found');
     if (dto.isActive === false) {
       const activeAssignments = await this.prisma.gameBox.count({
@@ -81,7 +81,9 @@ export class AdminRewardsService {
   }
 
   async remove(id: string) {
-    const reward = await this.prisma.reward.findUnique({ where: { id } });
+    const reward = await this.prisma.reward.findFirst({
+      where: { id, createdByBusinessId: null },
+    });
     if (!reward) throw new NotFoundException('Reward not found');
     const [gameBoxes, businessAssignments] = await Promise.all([
       this.prisma.gameBox.count({ where: { rewardId: id } }),

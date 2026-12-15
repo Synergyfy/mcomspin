@@ -131,23 +131,24 @@ function BusinessGameSummaryCard({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <SummaryAction label="Copy link" onClick={onCopy} icon={Copy} />
-        <SummaryAction label="QR" onClick={onQr} icon={QrCode} />
-        <a
-          href={playUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
-        >
-          <ExternalLink size={13} /> Open
-        </a>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
-        >
-          <Pencil size={13} /> Edit
-        </button>
+        <div className={`flex flex-wrap items-center gap-2 ${isActive ? '' : 'opacity-40'}`}>
+          <SummaryAction label="Copy link" onClick={onCopy} icon={Copy} />
+          <SummaryAction label="QR" onClick={onQr} icon={QrCode} />
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+          >
+            <ExternalLink size={13} /> Open
+          </button>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+          >
+            <Pencil size={13} /> Edit
+          </button>
+        </div>
         <div className="ml-auto">
           {isActive ? (
             <button
@@ -244,7 +245,6 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
     createReward.mutate(
       {
         name: newReward.name.trim(),
-        type: 'Discount',
         value: newReward.value || '0',
         totalStock: 1,
         description: newReward.description.trim() || undefined,

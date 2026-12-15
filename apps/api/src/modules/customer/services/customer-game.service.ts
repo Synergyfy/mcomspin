@@ -239,7 +239,7 @@ export class CustomerGameService {
       return {
         sessionId: session.id,
         isWin: session.isWin,
-        reward: session.reward ? { id: session.reward.id, name: session.reward.name, type: session.reward.type, value: session.reward.value } : null,
+        reward: session.reward ? { id: session.reward.id, name: session.reward.name, value: session.reward.value } : null,
         box: storedResult?.box ?? null,
         duplicate: true,
         animation: {
@@ -443,14 +443,13 @@ export class CustomerGameService {
     }
   }
 
-  private publicReward(reward: { id: string; name: string; type: string; value: unknown; imageUrl: string | null; metadata: unknown }) {
+  private publicReward(reward: { id: string; name: string; value: unknown; imageUrl: string | null; metadata: unknown }) {
     const metadata = reward.metadata && typeof reward.metadata === 'object'
       ? reward.metadata as Record<string, unknown>
       : {};
     return {
       id: reward.id,
       name: reward.name,
-      type: reward.type,
       value: reward.value,
       imageUrl: reward.imageUrl,
       actionUrl: typeof metadata.affiliateLink === 'string' ? metadata.affiliateLink : null,
@@ -570,10 +569,10 @@ export class CustomerGameService {
     return [
       { index: 0, hasReward: false, label: 'Try Again' },
       { index: 1, hasReward: false, label: 'Better Luck' },
-      { index: 2, hasReward: true, label: 'Small Win', rewardType: 'Discount', rewardValue: 5 },
+      { index: 2, hasReward: true, label: 'Small Win', rewardValue: 5 },
       { index: 3, hasReward: false, label: 'Try Again' },
       { index: 4, hasReward: false, label: 'Almost' },
-      { index: 5, hasReward: true, label: 'Big Win', rewardType: 'Voucher', rewardValue: 25 },
+      { index: 5, hasReward: true, label: 'Big Win', rewardValue: 25 },
       { index: 6, hasReward: false, label: 'Try Again' },
       { index: 7, hasReward: false, label: 'Better Luck' },
     ];

@@ -72,7 +72,6 @@ describe('BusinessRewardsService', () => {
     await service.create('business-1', {
       name: 'Coffee Coupon',
       description: 'A discount on coffee',
-      type: 'Voucher',
       value: '10',
       imageUrl: 'https://cdn.example.test/reward.png',
       couponCode: 'COFFEE10',
@@ -84,10 +83,10 @@ describe('BusinessRewardsService', () => {
       data: {
         name: 'Coffee Coupon',
         description: 'A discount on coffee',
-        type: 'Voucher',
-        value: 10,
+          value: 10,
         currency: undefined,
         imageUrl: 'https://cdn.example.test/reward.png',
+        createdByBusinessId: 'business-1',
         metadata: {
           couponCode: 'COFFEE10',
           affiliateLink: 'https://example.test/coffee',

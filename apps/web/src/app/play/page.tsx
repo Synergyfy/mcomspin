@@ -135,7 +135,7 @@ function CampaignPlayPage() {
     campaignDetail?.rewards ?? campaignDetail?.prizes ?? []
   ).map((reward: any) => ({
     name: reward.name ?? reward.title ?? 'Reward',
-    provider: reward.rewardType ?? (reward.rewardValue ? `${reward.rewardValue}` : reward.type ?? 'Reward'),
+    provider: reward.rewardValue ? `${reward.rewardValue}` : 'Reward',
   }));
   const { data: eligibility } = useGameEligibility(
     { campaignId: campaign?.id },

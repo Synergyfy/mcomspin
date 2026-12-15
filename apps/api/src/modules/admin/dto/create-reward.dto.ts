@@ -1,6 +1,5 @@
-import { IsString, IsOptional, IsEnum, IsDecimal, IsBoolean, IsObject, IsNumber, Min, IsUrl } from 'class-validator';
+import { IsString, IsOptional, IsDecimal, IsBoolean, IsObject, IsNumber, Min, IsUrl } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { RewardType } from '@prisma/client';
 
 export class CreateRewardDto {
   @ApiProperty()
@@ -11,10 +10,6 @@ export class CreateRewardDto {
   @IsOptional()
   @IsString()
   description?: string;
-
-  @ApiProperty({ enum: RewardType })
-  @IsEnum(RewardType)
-  type: RewardType;
 
   @ApiProperty()
   @IsDecimal()

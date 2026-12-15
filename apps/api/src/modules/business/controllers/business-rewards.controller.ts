@@ -15,12 +15,10 @@ export class BusinessRewardsController {
 
   @Get()
   @ApiOperation({ summary: 'List business rewards' })
-  @ApiQuery({ name: 'type', required: false })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'limit', required: false })
-  findAll(@Req() req: any, @Query() query: { type?: string; page?: string; limit?: string }) {
+  findAll(@Req() req: any, @Query() query: { page?: string; limit?: string }) {
     return this.businessRewardsService.findAll(req.businessId, {
-      type: query.type,
       page: query.page ? Number(query.page) : 1,
       limit: query.limit ? Number(query.limit) : 20,
     });

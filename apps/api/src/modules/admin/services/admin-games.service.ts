@@ -328,7 +328,7 @@ export class AdminGamesService {
     const rewardIds = [...new Set(adminBoxes.map((box) => box.rewardId).filter((id): id is string => Boolean(id)))];
     if (rewardIds.length > 0) {
       const activeRewards = await this.prisma.reward.findMany({
-        where: { id: { in: rewardIds }, isActive: true, deletedAt: null },
+        where: { id: { in: rewardIds }, isActive: true, deletedAt: null, createdByBusinessId: null },
         select: { id: true },
       });
       if (activeRewards.length !== rewardIds.length) {

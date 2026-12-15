@@ -82,14 +82,6 @@ enum GameStatus {
   Closed
 }
 
-enum RewardType {
-  Discount
-  Voucher
-  FreeProduct
-  Cashback
-  Points
-}
-
 enum VoucherStatus {
   Active
   Redeemed
@@ -483,6 +475,7 @@ model Business {
   promotions         Promotion[]
   games              GameConfig[]
   rewards            RewardInventory[]
+  createdRewards     Reward[]               @relation("BusinessCreatedRewards")
   loyaltyPrograms    LoyaltyProgram[]
   partnerships       Partnership[]          @relation("PartnershipInitiator")
   partnershipRequests PartnershipRequest[]  @relation("PartnershipRequestTarget")
@@ -1076,12 +1069,13 @@ model Reward {
   id          String             @id @default(uuid()) @db.Uuid
   name        String
   description String?
-  type        RewardType
   value       Decimal            @db.Decimal(10, 2)
   currency    String             @default("GBP")
   imageUrl    String?
   isActive    Boolean            @default(true)
   metadata    Json?
+  createdByBusinessId String?    @db.Uuid
+  createdByBusiness   Business?  @relation("BusinessCreatedRewards", fields: [createdByBusinessId], references: [id], onDelete: SetNull)
   inventories RewardInventory[]
   redemptions RewardRedemption[]
   customerRewards CustomerReward[]
@@ -1094,8 +1088,8 @@ model Reward {
   updatedAt   DateTime           @updatedAt
   deletedAt   DateTime?
 
-  @@index([type])
   @@index([isActive])
+  @@index([createdByBusinessId])
 }
 
 model RewardInventory {
