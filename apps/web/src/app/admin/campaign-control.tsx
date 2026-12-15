@@ -54,7 +54,6 @@ export const CampaignControl = () => {
 
   const [newReward, setNewReward] = useState({
     name: '',
-    type: 'Discount',
     value: '',
     currency: '',
     category: 'Coupon',
@@ -74,7 +73,6 @@ export const CampaignControl = () => {
     }
     createRewardMutation.mutate({
       name: newReward.name,
-      type: newReward.type,
       value: newReward.value.trim(),
       isActive: true,
       ...(newReward.currency.trim() ? { currency: newReward.currency.trim().toUpperCase() } : {}),
@@ -83,7 +81,6 @@ export const CampaignControl = () => {
       onSuccess: () => {
         setNewReward({
           name: '',
-          type: 'Discount',
           value: '',
           currency: '',
           category: 'Coupon',
@@ -97,24 +94,11 @@ export const CampaignControl = () => {
   };
 
   const stats = React.useMemo(() => {
-    const counts = {
-      Discount: 0,
-      Voucher: 0,
-      FreeProduct: 0,
-      Cashback: 0,
-      Points: 0,
-    };
-    rewardList.forEach((r: any) => {
-      if (r.type && r.type in counts) {
-        counts[r.type as keyof typeof counts] += 1;
-      }
-    });
+    const active = rewardList.filter((r: any) => r.isActive === true).length;
     return [
-      { label: 'Discount rewards', value: counts.Discount },
-      { label: 'Voucher rewards', value: counts.Voucher },
-      { label: 'Free product rewards', value: counts.FreeProduct },
-      { label: 'Cashback rewards', value: counts.Cashback },
-      { label: 'Points rewards', value: counts.Points },
+      { label: 'Total rewards', value: rewardList.length },
+      { label: 'Active rewards', value: active },
+      { label: 'Inactive rewards', value: rewardList.length - active },
     ];
   }, [rewardList]);
 
@@ -163,25 +147,23 @@ export const CampaignControl = () => {
                 <thead>
                   <tr className="text-[10px] uppercase text-stone-500 border-b border-stone-100">
                     <th className="pb-4">Campaign</th>
-                    <th className="pb-4">Type</th>
                     <th className="pb-4">Rewards</th>
                     <th className="pb-4">Status</th>
                   </tr>
                 </thead>
                 <tbody className="text-xs font-medium text-stone-800">
                   {campaignsQuery.isLoading ? (
-                    <tr><td colSpan={4} className="text-center text-[#888] py-8 text-[13px]">Loading campaigns…</td></tr>
+                    <tr><td colSpan={3} className="text-center text-[#888] py-8 text-[13px]">Loading campaigns…</td></tr>
                   ) : campaignList.length > 0 ? campaignList.map((camp: any, i: number) => (
                     <tr key={camp.id || i} className="border-b border-stone-50 hover:bg-stone-50">
                       <td className="py-4 font-bold">{camp.name || 'Name unavailable'}</td>
-                      <td className="py-4">{camp.type || 'Type unavailable'}</td>
                       <td className="py-4">
                         {typeof camp._count?.rewards === 'number' ? camp._count.rewards : '—'}
                       </td>
                       <td className="py-4">{camp.status || 'Status unavailable'}</td>
                     </tr>
                   )) : (
-                    <tr><td colSpan={4} className="text-center text-[#888] py-8 text-[13px]">No campaigns found</td></tr>
+                    <tr><td colSpan={3} className="text-center text-[#888] py-8 text-[13px]">No campaigns found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -200,7 +182,7 @@ export const CampaignControl = () => {
         {activeTab === 'inventory' && (
           <div className="space-y-6">
             <div className="grid grid-cols-3 gap-6">
-              <Card title="Reward Definitions by Type">
+              <Card title="Reward Definitions">
                 <p className="mb-4 text-[11px] text-stone-400">Counts reflect the currently loaded API page, not total stock.</p>
                 {rewardsQuery.isError ? (
                   <p className="text-sm text-red-600">Reward counts are unavailable because the catalog could not be loaded.</p>
@@ -238,20 +220,6 @@ export const CampaignControl = () => {
                           placeholder="e.g. Summer Discount" 
                           className="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-stone-400" 
                         />
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-bold uppercase text-stone-500 block mb-1">Reward Type</label>
-                        <select 
-                          value={newReward.type}
-                          onChange={(e) => setNewReward(p => ({ ...p, type: e.target.value }))}
-                          className="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-stone-400"
-                        >
-                          <option value="Discount">Discount</option>
-                          <option value="Voucher">Voucher</option>
-                          <option value="FreeProduct">Free Product</option>
-                          <option value="Cashback">Cashback</option>
-                          <option value="Points">Points</option>
-                        </select>
                       </div>
                     </div>
                     <div className="space-y-3">
@@ -314,7 +282,6 @@ export const CampaignControl = () => {
                   <thead>
                     <tr className="text-[10px] uppercase text-stone-500 border-b border-stone-100">
                       <th className="pb-4">Reward</th>
-                      <th className="pb-4">Type</th>
                       <th className="pb-4">Category</th>
                       <th className="pb-4">Value</th>
                       <th className="pb-4">Status</th>
@@ -322,11 +289,10 @@ export const CampaignControl = () => {
                   </thead>
                   <tbody className="text-xs font-medium text-stone-800">
                     {rewardsQuery.isLoading ? (
-                      <tr><td colSpan={5} className="text-center text-[#888] py-8 text-[13px]">Loading rewards…</td></tr>
+                      <tr><td colSpan={4} className="text-center text-[#888] py-8 text-[13px]">Loading rewards…</td></tr>
                     ) : rewardList.length > 0 ? rewardList.map((item: any, i: number) => (
                       <tr key={item.id || i} className="border-b border-stone-50 hover:bg-stone-50">
                         <td className="py-4 font-bold">{item.name || 'Name unavailable'}</td>
-                        <td className="py-4">{item.type || 'Type unavailable'}</td>
                         <td className="py-4 text-stone-500">{item.metadata?.category || 'Not specified'}</td>
                         <td className="py-4">
                           {item.value == null || !Number.isFinite(Number(item.value))
@@ -343,7 +309,7 @@ export const CampaignControl = () => {
                       </tr>
                     )) : (
                       <tr>
-                        <td colSpan={5} className="text-center text-[#888] py-8 text-[13px]">No rewards found</td>
+                        <td colSpan={4} className="text-center text-[#888] py-8 text-[13px]">No rewards found</td>
                       </tr>
                     )}
                   </tbody>

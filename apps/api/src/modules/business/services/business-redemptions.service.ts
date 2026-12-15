@@ -17,7 +17,7 @@ export class BusinessRedemptionsService {
         where,
         include: {
           customer: { select: { id: true, firstName: true, lastName: true, email: true } },
-          reward: { select: { id: true, name: true, type: true, value: true } },
+          reward: { select: { id: true, name: true, value: true } },
         },
         skip: (page - 1) * limit,
         take: limit,

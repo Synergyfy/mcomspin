@@ -267,7 +267,6 @@ export function GameWizard({
       {
         name: newReward.name.trim(),
         description: newReward.description || undefined,
-        type: 'Discount',
         value: newReward.value,
         imageUrl: newReward.imageUrl || undefined,
         affiliateLink: newReward.actionUrl || undefined,
@@ -589,7 +588,7 @@ export function GameWizard({
                         <option value="">No reward — this box awards nothing</option>
                         {rewards.map((reward: any) => (
                           <option key={reward.id} value={reward.id}>
-                            {reward.name} ({reward.type})
+                            {reward.name}
                           </option>
                         ))}
                       </select>

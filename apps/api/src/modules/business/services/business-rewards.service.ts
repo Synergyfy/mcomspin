@@ -5,10 +5,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 export class BusinessRewardsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(businessId: string, query: { page?: number; limit?: number; type?: string }) {
-    const { page = 1, limit = 20, type } = query;
+  async findAll(businessId: string, query: { page?: number; limit?: number }) {
+    const { page = 1, limit = 20 } = query;
     const where: any = { deletedAt: null, inventories: { some: { businessId } } };
-    if (type) where.type = type;
 
     const [data, total] = await Promise.all([
       this.prisma.reward.findMany({
@@ -69,11 +68,11 @@ export class BusinessRewardsService {
       data: {
         name: dto.name,
         description: dto.description,
-        type: dto.type,
         value: dto.value ? Number(dto.value) : 0,
         currency: dto.currency,
         imageUrl: dto.imageUrl,
         metadata: Object.keys(metadata).length ? metadata : undefined,
+        createdByBusinessId: businessId,
         inventories: {
           create: {
             businessId,
