@@ -272,7 +272,7 @@ export class AdminGamesService {
       .digest('hex');
 
     try {
-      const response = await fetch(`${baseUrl}/api/v1/data/cities`, {
+      const response = await fetch(`${baseUrl}/api/v1/data/geography`, {
         headers: {
           'X-Service-Id': serviceId,
           'X-Timestamp': timestamp,
@@ -284,7 +284,8 @@ export class AdminGamesService {
         throw new Error(`central_cities_${response.status}`);
       }
       const body: any = await response.json();
-      return body?.data ?? body;
+      const data = body?.data ?? body;
+      return Array.isArray(data) ? data : (data?.cities ?? []);
     } catch (error) {
       this.logger.warn(`Failed to load Central Hub cities: ${String(error)}`);
       throw new ServiceUnavailableException('central_location_unavailable');

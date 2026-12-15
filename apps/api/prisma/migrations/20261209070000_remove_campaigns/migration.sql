@@ -100,7 +100,6 @@ ALTER TABLE "GameSession" DROP COLUMN "campaignId";
 ALTER TABLE "Promotion" DROP COLUMN "campaignId";
 
 -- AlterTable
-ALTER TABLE "SubscriptionPlan" DROP COLUMN "maxCampaigns";
 
 -- AlterTable
 ALTER TABLE "SupportTask" DROP COLUMN "campaignId";
