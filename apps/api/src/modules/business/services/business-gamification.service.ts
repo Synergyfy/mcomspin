@@ -147,25 +147,7 @@ export class BusinessGamificationService {
     if (!game) throw new NotFoundException('Eligible game not found');
     const participation = await this.prisma.businessGameParticipation.findUniqueOrThrow({
       where: { gameId_businessId: { gameId, businessId } },
-      include: { rewards: { include: { reward: true } } },
     });
-
-    if (status === 'Active') {
-      const businessBoxIds = new Set(
-        game.boxes.filter((box) => box.rewardSource === 'Business').map((box) => box.id),
-      );
-      const hasActiveReward = participation.rewards.some(
-        (assignment) =>
-          businessBoxIds.has(assignment.gameBoxId) &&
-          assignment.reward.isActive &&
-          !assignment.reward.deletedAt,
-      );
-      if (!hasActiveReward) {
-        throw new BadRequestException(
-          'Assign at least one active reward to a business-supplied box before activating. Other boxes may remain empty.',
-        );
-      }
-    }
 
     return this.prisma.businessGameParticipation.update({
       where: { id: participation.id },

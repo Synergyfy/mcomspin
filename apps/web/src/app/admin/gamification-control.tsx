@@ -39,6 +39,7 @@ import {
 } from '@/services/admin';
 import {
   BusinessTargetPicker,
+  CityMultiSelect,
   GameScheduleFields,
   GameVisualSettings,
   GameWizard as GameWizardPage,
@@ -1196,77 +1197,35 @@ function GameWizard({
 
           {step === 3 && (
             <div className="space-y-5">
-              <div>
-                <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">Where is this game available?</p>
-                {form.ledBy === 'Business' && (
-                  <p className="mb-3 text-xs font-medium text-stone-500">
-                    Business-led games are available to all eligible businesses; city targeting is not needed.
-                  </p>
-                )}
-                <div className={`grid gap-3 ${form.ledBy === 'Business' ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {[
-                    { value: 'All' as const, title: 'All Cities', desc: 'Available to every eligible business.' },
-                    ...(form.ledBy === 'Platform'
-                      ? [{ value: 'Cities' as const, title: 'Selected Cities', desc: 'Only businesses in chosen cities see it.' }]
-                      : []),
-                  ].map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => update({ locationScope: option.value })}
-                      className={`rounded-2xl border p-4 text-left transition-all ${
-                        form.locationScope === option.value
-                          ? 'border-orange-400 bg-orange-50'
-                          : 'border-stone-200 hover:border-stone-300'
-                      }`}
-                    >
-                      <p className="text-sm font-black text-stone-900">{option.title}</p>
-                      <p className="text-[11px] font-medium text-stone-500">{option.desc}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Field label="Location availability">
+                <select
+                  value={form.locationScope}
+                  onChange={(event) => update({ locationScope: event.target.value as FormState['locationScope'] })}
+                  disabled={form.ledBy === 'Business'}
+                  className={inputClass}
+                >
+                  <option value="All">All cities</option>
+                  <option value="Cities">Selected cities</option>
+                </select>
+              </Field>
+              {form.ledBy === 'Business' && (
+                <p className="text-xs font-medium text-stone-500">
+                  Business-led games are available to all eligible businesses; city targeting is not needed.
+                </p>
+              )}
 
               {form.ledBy === 'Platform' && form.locationScope === 'Cities' && (
                 <div>
                   <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">
                     Eligible cities (from Central Hub)
                   </p>
-                  {citiesLoading ? (
-                    <p className="text-xs font-bold text-stone-400">Loading cities…</p>
-                  ) : citiesError ? (
-                    <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-700">
-                      Central Hub location data is unavailable. You can still save as a draft.
-                    </p>
-                  ) : cities.length === 0 ? (
-                    <p className="text-xs font-bold text-stone-400">No cities returned by Central Hub.</p>
-                  ) : (
-                    <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-stone-100 p-3">
-                      {cities.map((name) => {
-                        const selected = form.cities.includes(name);
-                        return (
-                          <button
-                            key={name}
-                            onClick={() =>
-                              update({
-                                cities: selected
-                                  ? form.cities.filter((value) => value !== name)
-                                  : [...form.cities, name],
-                              })
-                            }
-                            className={`rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
-                              selected
-                                ? 'border-orange-400 bg-orange-50 text-orange-700'
-                                : 'border-stone-200 text-stone-500 hover:border-stone-300'
-                            }`}
-                          >
-                            {selected && <Check size={10} className="mr-1 inline" />}
-                            {name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <CityMultiSelect
+                    cities={cities}
+                    selected={form.cities}
+                    onChange={(next) => update({ cities: next })}
+                    loading={citiesLoading}
+                    error={citiesError}
+                  />
                 </div>
               )}
 
@@ -1310,7 +1269,7 @@ function GameWizard({
                 })}
               </div>
               <p className="rounded-xl bg-blue-50 px-4 py-3 text-[11px] font-semibold text-blue-800">
-                Boxes may be left empty for no-prize outcomes. Business-led games need at least one business-supplied box, and the business must assign at least one active reward before activating participation.
+                Boxes may be left empty for no-prize outcomes. Business-led games need at least one business-supplied box; businesses can activate participation even if they have not assigned a reward yet.
               </p>
             </div>
           )}

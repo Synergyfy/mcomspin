@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  X, ArrowLeft, ChevronRight, ChevronLeft, Check, Loader2, AlertCircle, Dice5, ListOrdered,
+  X, ArrowLeft, ChevronRight, ChevronLeft, ChevronDown, Check, Loader2, AlertCircle, Dice5, ListOrdered,
   Store, Globe, Percent, Play, Sparkles, CalendarDays, Search, Clock3,
 } from 'lucide-react';
 import { ImageSourceField } from '@/components/image-source-field';
@@ -621,77 +621,35 @@ export function GameWizard({
 
           {step === 3 && (
             <div className="space-y-5">
-              <div>
-                <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">Where is this game available?</p>
-                {form.ledBy === 'Business' && (
-                  <p className="mb-3 text-xs font-medium text-stone-500">
-                    Business-led games are available to all eligible businesses; city targeting is not needed.
-                  </p>
-                )}
-                <div className={`grid gap-3 ${form.ledBy === 'Business' ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {[
-                    { value: 'All' as const, title: 'All Cities', desc: 'Available to every eligible business.' },
-                    ...(form.ledBy === 'Platform'
-                      ? [{ value: 'Cities' as const, title: 'Selected Cities', desc: 'Only businesses in chosen cities see it.' }]
-                      : []),
-                  ].map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => update({ locationScope: option.value })}
-                      className={`rounded-2xl border p-4 text-left transition-all ${
-                        form.locationScope === option.value
-                          ? 'border-orange-400 bg-orange-50'
-                          : 'border-stone-200 hover:border-stone-300'
-                      }`}
-                    >
-                      <p className="text-sm font-black text-stone-900">{option.title}</p>
-                      <p className="text-[11px] font-medium text-stone-500">{option.desc}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <Field label="Location availability">
+                <select
+                  value={form.locationScope}
+                  onChange={(event) => update({ locationScope: event.target.value as FormState['locationScope'] })}
+                  disabled={form.ledBy === 'Business'}
+                  className={inputClass}
+                >
+                  <option value="All">All cities</option>
+                  <option value="Cities">Selected cities</option>
+                </select>
+              </Field>
+              {form.ledBy === 'Business' && (
+                <p className="text-xs font-medium text-stone-500">
+                  Business-led games are available to all eligible businesses; city targeting is not needed.
+                </p>
+              )}
 
               {form.ledBy === 'Platform' && form.locationScope === 'Cities' && (
                 <div>
                   <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-stone-400">
                     Eligible cities (from Central Hub)
                   </p>
-                  {citiesLoading ? (
-                    <p className="text-xs font-bold text-stone-400">Loading cities…</p>
-                  ) : citiesError ? (
-                    <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-700">
-                      Central Hub location data is unavailable. You can still save as a draft.
-                    </p>
-                  ) : cities.length === 0 ? (
-                    <p className="text-xs font-bold text-stone-400">No cities returned by Central Hub.</p>
-                  ) : (
-                    <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-stone-100 p-3">
-                      {cities.map((name) => {
-                        const selected = form.cities.includes(name);
-                        return (
-                          <button
-                            key={name}
-                            onClick={() =>
-                              update({
-                                cities: selected
-                                  ? form.cities.filter((value) => value !== name)
-                                  : [...form.cities, name],
-                              })
-                            }
-                            className={`rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
-                              selected
-                                ? 'border-orange-400 bg-orange-50 text-orange-700'
-                                : 'border-stone-200 text-stone-500 hover:border-stone-300'
-                            }`}
-                          >
-                            {selected && <Check size={10} className="mr-1 inline" />}
-                            {name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <CityMultiSelect
+                    cities={cities}
+                    selected={form.cities}
+                    onChange={(next) => update({ cities: next })}
+                    loading={citiesLoading}
+                    error={citiesError}
+                  />
                 </div>
               )}
 
@@ -735,7 +693,7 @@ export function GameWizard({
                 })}
               </div>
               <p className="rounded-xl bg-blue-50 px-4 py-3 text-[11px] font-semibold text-blue-800">
-                Boxes may be left empty for no-prize outcomes. Business-led games need at least one business-supplied box, and the business must assign at least one active reward before activating participation.
+                Boxes may be left empty for no-prize outcomes. Business-led games need at least one business-supplied box; businesses can activate participation even if they have not assigned a reward yet.
               </p>
             </div>
           )}
@@ -989,6 +947,158 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wider text-stone-400">{label}</span>
       {children}
     </label>
+  );
+}
+
+export function CityMultiSelect({
+  cities,
+  selected,
+  onChange,
+  loading = false,
+  error = false,
+}: {
+  cities: string[];
+  selected: string[];
+  onChange: (cities: string[]) => void;
+  loading?: boolean;
+  error?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [open]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? cities.filter((name) => name.toLowerCase().includes(normalizedQuery))
+    : cities;
+
+  const toggleCity = (name: string) => {
+    onChange(
+      selected.includes(name)
+        ? selected.filter((value) => value !== name)
+        : [...selected, name],
+    );
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-stone-900 focus:border-orange-400 focus:outline-none focus:ring-4 focus:ring-orange-500/5"
+      >
+        <span className={selected.length ? 'text-stone-900' : 'text-stone-300'}>
+          {selected.length === 0
+            ? 'Select cities…'
+            : `${selected.length} ${selected.length === 1 ? 'city' : 'cities'} selected`}
+        </span>
+        <ChevronDown size={16} className={`shrink-0 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {selected.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {selected.map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-orange-700"
+            >
+              {name}
+              <button
+                type="button"
+                aria-label={`Remove ${name}`}
+                onClick={() => toggleCity(name)}
+                className="rounded-full p-0.5 hover:bg-orange-100"
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl">
+          <div className="border-b border-stone-100 p-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-300" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search cities…"
+                aria-label="Search cities"
+                className="w-full rounded-lg border border-stone-200 bg-white py-2 pl-9 pr-3 text-xs font-bold text-stone-900 placeholder:text-stone-300 focus:border-orange-400 focus:outline-none focus:ring-4 focus:ring-orange-500/5"
+              />
+            </div>
+          </div>
+
+          <div role="listbox" aria-multiselectable="true" className="max-h-56 overflow-y-auto p-1">
+            {loading ? (
+              <p className="px-3 py-4 text-xs font-bold text-stone-400">Loading cities…</p>
+            ) : error ? (
+              <p className="m-1 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700">
+                Central Hub location data is unavailable. You can still save as a draft.
+              </p>
+            ) : cities.length === 0 ? (
+              <p className="px-3 py-4 text-xs font-bold text-stone-400">No cities returned by Central Hub.</p>
+            ) : filtered.length === 0 ? (
+              <p className="px-3 py-4 text-xs font-bold text-stone-400">No matching cities.</p>
+            ) : (
+              filtered.map((name) => {
+                const isSelected = selected.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => toggleCity(name)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold transition-colors ${
+                      isSelected ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                      isSelected ? 'border-orange-400 bg-orange-500 text-white' : 'border-stone-300'
+                    }`}>
+                      {isSelected && <Check size={11} />}
+                    </span>
+                    <span className="truncate">{name}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex items-center justify-between border-t border-stone-100 px-3 py-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
+              {selected.length} selected
+            </span>
+            {selected.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-orange-700"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

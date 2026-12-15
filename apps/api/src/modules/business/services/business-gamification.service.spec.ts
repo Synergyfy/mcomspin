@@ -127,11 +127,13 @@ describe('BusinessGamificationService', () => {
     );
   });
 
-  it('requires at least one active reward before activating participation', async () => {
+  it('allows activation without any assigned rewards', async () => {
     const { prisma, service } = createActivationService([]);
 
     await expect(service.updateParticipationStatus('business-1', 'game-1', 'Active'))
-      .rejects.toThrow('Assign at least one active reward');
-    expect(prisma.businessGameParticipation.update).not.toHaveBeenCalled();
+      .resolves.toMatchObject({ status: 'Active' });
+    expect(prisma.businessGameParticipation.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'Active' } }),
+    );
   });
 });
