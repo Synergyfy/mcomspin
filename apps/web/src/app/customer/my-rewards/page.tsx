@@ -40,7 +40,6 @@ export default function MyRewardsPage() {
         id: item.id,
         title: reward.name || '',
         provider: business.name || 'Platform reward',
-        type: reward.type?.toLowerCase() || '',
         value: reward.value ?? '',
         details: reward.description || '',
         expiresAt: item.expiresAt,

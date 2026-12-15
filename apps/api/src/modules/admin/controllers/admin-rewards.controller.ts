@@ -20,13 +20,11 @@ export class AdminRewardsController {
   @Get()
   @ApiOperation({ summary: 'List all rewards' })
   @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'type', required: false })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'limit', required: false })
-  findAll(@Query() query: { search?: string; type?: string; page?: string; limit?: string }) {
+  findAll(@Query() query: { search?: string; page?: string; limit?: string }) {
     return this.adminRewardsService.findAll({
       search: query.search,
-      type: query.type,
       page: query.page ? Number(query.page) : 1,
       limit: query.limit ? Number(query.limit) : 20,
     });
