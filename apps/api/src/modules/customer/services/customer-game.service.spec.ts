@@ -354,7 +354,7 @@ describe('CustomerGameService', () => {
         config: { name: 'Ball Drop' },
         metadata: { boxes: [{ index: 0, hasReward: true, rewardId: 'rw-1' }] },
       });
-      mockPrisma.reward.findFirst.mockResolvedValue({ id: 'rw-1', name: 'Free Coffee', type: 'Voucher', value: 5 });
+      mockPrisma.reward.findFirst.mockResolvedValue({ id: 'rw-1', name: 'Free Coffee', value: 5 });
       mockPrisma.gameSession.update.mockResolvedValue({});
       mockPrisma.customerActivityLog.create.mockResolvedValue({});
 
@@ -475,7 +475,6 @@ describe('CustomerGameService', () => {
         reward: {
           id: 'rw-1',
           name: 'Free Coffee',
-          type: 'Voucher',
           value: 5,
           imageUrl: null,
           metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },
@@ -487,7 +486,6 @@ describe('CustomerGameService', () => {
         reward: {
           id: 'rw-1',
           name: 'Free Coffee',
-          type: 'Voucher',
           value: 5,
           imageUrl: null,
           metadata: { affiliateLink: 'https://example.test/coffee', ctaLabel: 'Get Coffee' },

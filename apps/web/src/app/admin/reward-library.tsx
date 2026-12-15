@@ -75,7 +75,6 @@ export function AdminRewardLibrary() {
     createReward.mutate(
       {
         name: form.name.trim(),
-        type: 'Discount',
         value: form.value || '0',
         imageUrl: form.imageUrl.trim() || undefined,
         ctaLabel: form.ctaLabel.trim() || undefined,
@@ -268,6 +267,7 @@ export function AdminRewardLibrary() {
               <span className="text-xs font-bold uppercase tracking-wide text-stone-500">Reward name *</span>
               <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" />
             </label>
+
 
             <ImageSourceField
               label="Reward image"

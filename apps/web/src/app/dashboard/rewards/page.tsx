@@ -40,14 +40,6 @@ import {
   Upload
 } from 'lucide-react';
 
-const rewardTypeConfig: Record<string, { bg: string; text: string; icon: any; tooltip: string }> = {
-  'Discount':       { bg: 'bg-orange-50',  text: 'text-orange-600',  icon: Percent, tooltip: 'Percentage or fixed amount off a total purchase.' },
-  'Voucher':        { bg: 'bg-pink-50',    text: 'text-pink-600',    icon: Tag, tooltip: 'Unique codes for one-time or multi-use claims.' },
-  'FreeProduct':    { bg: 'bg-emerald-50', text: 'text-emerald-600', icon: Sparkles, tooltip: 'Full complimentary services (e.g., Free Haircut).' },
-  'Cashback':       { bg: 'bg-amber-50',   text: 'text-amber-600',  icon: Gift, tooltip: 'Store credit that can be spent later.' },
-  'Points':         { bg: 'bg-violet-50',  text: 'text-violet-600', icon: Zap, tooltip: 'Loyalty points added to customer accounts.' },
-};
-
 const isHttpUrl = (value: string) => {
   try {
     const url = new URL(value);
@@ -377,7 +369,6 @@ export default function RewardsAssetsPage() {
     createReward.mutate(
       {
         name: formData.name.trim(),
-        type: 'Discount',
         value: formData.value || '0',
         totalStock: 1,
         description: formData.description.trim() || undefined,
@@ -419,7 +410,7 @@ export default function RewardsAssetsPage() {
   // Filtered list
   const filteredRewards = rewardsList.filter((r: any) => 
     r.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    r.type.toLowerCase().includes(searchTerm.toLowerCase())
+    (r.description || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   if ((isLoading || isStatsLoading) && rewardsList.length === 0) {
@@ -535,8 +526,6 @@ export default function RewardsAssetsPage() {
         ) : (
           filteredRewards.map((reward: any) => {
             const inv = reward.inventories?.[0];
-            const config = rewardTypeConfig[reward.type] ?? rewardTypeConfig['Voucher'];
-            const Icon = config.icon;
             const isActive = reward.isActive !== false;
             
             return (
@@ -547,12 +536,9 @@ export default function RewardsAssetsPage() {
                 {/* Status Row */}
                 <div className="flex items-center justify-between mb-5">
                   <div className="flex items-center gap-2">
-                    <div className={`w-9 h-9 rounded-xl ${config.bg} ${config.text} flex items-center justify-center`}>
-                      <Icon className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
+                      <Gift className="w-5 h-5" />
                     </div>
-                    <Badge colorClass={`${config.bg} ${config.text}`}>
-                      {reward.type}
-                    </Badge>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button

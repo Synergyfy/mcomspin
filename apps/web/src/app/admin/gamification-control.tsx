@@ -509,6 +509,7 @@ function GameCard({
   busy: boolean;
 }) {
   const meta = STATUS_META[game.status] ?? STATUS_META.Draft;
+  const isActive = game.status === 'Active';
   return (
     <motion.div
       layout
@@ -566,22 +567,23 @@ function GameCard({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <IconButton label="Copy link" onClick={onCopy} icon={Copy} />
-        <IconButton label="QR" onClick={onQr} icon={QrCode} />
-        <a
-          href={game.playUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
-        >
-          <ExternalLink size={13} /> Open
-        </a>
-        <button
-          onClick={onEdit}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
-        >
-          <Pencil size={13} /> Edit
-        </button>
+        <div className={`flex flex-wrap items-center gap-2 ${isActive ? '' : 'opacity-40'}`}>
+          <IconButton label="Copy link" onClick={onCopy} icon={Copy} />
+          <IconButton label="QR" onClick={onQr} icon={QrCode} />
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+          >
+            <ExternalLink size={13} /> Open
+          </button>
+          <button
+            onClick={onEdit}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+          >
+            <Pencil size={13} /> Edit
+          </button>
+        </div>
         <div className="ml-auto">
           {game.status === 'Active' ? (
             <button
@@ -835,7 +837,6 @@ function GameWizard({
       {
         name: newReward.name.trim(),
         description: newReward.description || undefined,
-        type: 'Discount',
         value: newReward.value,
         imageUrl: newReward.imageUrl || undefined,
         affiliateLink: newReward.actionUrl || undefined,
@@ -1165,7 +1166,7 @@ function GameWizard({
                         <option value="">No reward — this box awards nothing</option>
                         {rewards.map((reward: any) => (
                           <option key={reward.id} value={reward.id}>
-                            {reward.name} ({reward.type})
+                            {reward.name}
                           </option>
                         ))}
                       </select>
