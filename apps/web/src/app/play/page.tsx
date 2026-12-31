@@ -267,6 +267,7 @@ function CampaignPlayPage() {
     useEffect(() => {
       const params = new URLSearchParams({ game: slug });
       if (businessId) params.set('businessId', businessId);
+      params.set('preview', '1');
       router.replace(`/customer/active-games?${params.toString()}`);
     }, [router, slug, businessId]);
 
