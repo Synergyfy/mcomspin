@@ -579,13 +579,6 @@ function GameCard({
             <ExternalLink size={13} /> Preview
           </a>
           <button
-            type="button"
-            onClick={onEdit}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
-          >
-            <ExternalLink size={13} /> Open
-          </button>
-          <button
             onClick={onEdit}
             className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
           >
