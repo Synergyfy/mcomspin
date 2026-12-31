@@ -53,6 +53,14 @@ export default function CustomerLayout({
     setIsPreviewResolved(true);
   }, []);
 
+  useEffect(() => {
+    if (pathname === '/customer/active-games') {
+      setIsDesktopCollapsed(true);
+    } else {
+      setIsDesktopCollapsed(false);
+    }
+  }, [pathname]);
+
   if (!isPreviewResolved) {
     return (
       <main className="flex min-h-screen items-center justify-center">
@@ -64,15 +72,6 @@ export default function CustomerLayout({
   if (isPreview) {
     return children;
   }
-
-  // Auto-collapse sidebar when entering the game screen
-  useEffect(() => {
-    if (pathname === '/customer/active-games') {
-      setIsDesktopCollapsed(true);
-    } else {
-      setIsDesktopCollapsed(false);
-    }
-  }, [pathname]);
 
   return (
     <AuthProxy allowedRoles={['Customer']}>
