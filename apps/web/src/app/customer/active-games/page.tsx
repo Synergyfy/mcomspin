@@ -806,6 +806,7 @@ function ArcadeGamesPageContent() {
   const activeGames = activeGamesQuery.data ?? [];
   const publicGameSlug = searchParams.get('game');
   const publicGameBusinessId = searchParams.get('businessId');
+  const isPreview = searchParams.get('preview') === '1';
 
   const [activeGame, setActiveGame] = useState<Campaign | null>(null);
   const [selectedIntroGame, setSelectedIntroGame] = useState<Campaign | null>(null);
@@ -1430,7 +1431,14 @@ function ArcadeGamesPageContent() {
         </button>
       </header>
 
-      {activeGame.ledBy === 'Business' && !hasGameSession && (
+      {isPreview && (
+        <section className="relative z-10 mx-4 mt-4 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-center">
+          <p className="text-xs font-black uppercase tracking-wider text-orange-700">Game preview</p>
+          <p className="mt-1 text-xs font-semibold text-orange-800">This is a creator preview. Playing and rewards require a consumer account.</p>
+        </section>
+      )}
+
+      {activeGame.ledBy === 'Business' && !hasGameSession && !isPreview && (
         <section className="relative z-10 mx-4 mt-4 flex flex-col gap-3 rounded-2xl border border-orange-200 bg-white/90 p-4 shadow-sm sm:flex-row sm:items-end">
           <label className="flex-1">
             <span className="mb-2 block text-xs font-black uppercase tracking-wider text-stone-500">Choose a participating business</span>
@@ -1469,7 +1477,7 @@ function ArcadeGamesPageContent() {
         </section>
       )}
 
-      {activeGame.gameId && activeGame.ledBy === 'Platform' && !hasGameSession && (
+      {activeGame.gameId && activeGame.ledBy === 'Platform' && !hasGameSession && !isPreview && (
         <section className="relative z-10 mx-4 mt-4 flex flex-col items-center justify-center gap-3 rounded-2xl border border-orange-200 bg-white/90 p-4 shadow-sm sm:flex-row">
           {activeGameEligibility.data?.limits?.weekly && (
             <p className="text-xs font-semibold text-stone-500">
@@ -1498,7 +1506,7 @@ function ArcadeGamesPageContent() {
         </h2>
         <button
           onClick={requestDrop}
-          disabled={plinkoState !== 'sweeping' || !hasGameSession || playGame.isPending || dropBall.isPending || !!dropOutcome || !!eligibilityError}
+          disabled={isPreview || plinkoState !== 'sweeping' || !hasGameSession || playGame.isPending || dropBall.isPending || !!dropOutcome || !!eligibilityError}
           className={`relative group px-5 md:px-8 py-2 md:py-2.5 rounded-full font-black text-sm md:text-base tracking-wider transition-all duration-300 ${plinkoState === 'sweeping' && hasGameSession && !playGame.isPending && !dropBall.isPending && !dropOutcome && !eligibilityError
               ? 'bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 text-white shadow-[0_4px_20px_rgba(249,115,22,0.4)] cursor-pointer hover:scale-105 active:scale-95 hover:shadow-[0_6px_25px_rgba(249,115,22,0.5)]'
               : 'bg-stone-200 text-stone-400 shadow-none cursor-not-allowed'

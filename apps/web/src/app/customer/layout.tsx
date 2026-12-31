@@ -36,6 +36,8 @@ export default function CustomerLayout({
   const pathname = usePathname();
   const router = useRouter();
   const logoutMutation = useLogout();
+  const [isPreview, setIsPreview] = useState(false);
+  const [isPreviewResolved, setIsPreviewResolved] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   const currentPage = pathname === '/customer/profile'
@@ -45,6 +47,23 @@ export default function CustomerLayout({
   const handleLogout = () => {
     logoutMutation.mutate(undefined, { onSettled: () => router.replace('/auth') });
   };
+
+  useEffect(() => {
+    setIsPreview(new URLSearchParams(window.location.search).get('preview') === '1');
+    setIsPreviewResolved(true);
+  }, []);
+
+  if (!isPreviewResolved) {
+    return (
+      <main className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+      </main>
+    );
+  }
+
+  if (isPreview) {
+    return children;
+  }
 
   // Auto-collapse sidebar when entering the game screen
   useEffect(() => {

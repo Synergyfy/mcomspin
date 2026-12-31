@@ -570,6 +570,14 @@ function GameCard({
         <div className={`flex flex-wrap items-center gap-2 ${isActive ? '' : 'opacity-40'}`}>
           <IconButton label="Copy link" onClick={onCopy} icon={Copy} />
           <IconButton label="QR" onClick={onQr} icon={QrCode} />
+          <a
+            href={`${game.playUrl}${game.playUrl.includes('?') ? '&' : '?'}preview=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-[10px] font-bold text-stone-500 hover:border-stone-300 hover:text-stone-800"
+          >
+            <ExternalLink size={13} /> Preview
+          </a>
           <button
             type="button"
             onClick={onEdit}

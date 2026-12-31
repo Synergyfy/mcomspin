@@ -406,7 +406,7 @@ function BusinessGameCard({ game, rewards }: { game: any; rewards: any[] }) {
               Copy game link
             </button>
             <a
-              href={playUrl}
+              href={`${playUrl}${playUrl.includes('?') ? '&' : '?'}preview=1`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-600 hover:border-stone-300"
